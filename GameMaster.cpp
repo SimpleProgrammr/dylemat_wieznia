@@ -5,11 +5,15 @@
 #include <fstream>
 #include <semaphore.h>
 #include <unistd.h>
+#include <mqueue.h>
+#include <sys/stat.h>
+#include <fcntl.h>
 
 #include "misc/Array2D.h"
 #include "misc/Generators.h"
 #include "misc/SignalHandlers.h"
 #include "opensource-lib/cpp-properties/PropertiesParser.h"
+#include "subproc/Judge.cpp"
 
 using namespace std;
 
@@ -18,7 +22,8 @@ static pmr::map<string, string> RUN_PROPERTIES= {
     {"rounds-limit","200"},
     {"rounds-min","100"},
     {"round-timeout","100"},
-
+    {"max-parallel-games", "50"},
+    {"generations-limit","20"}
 };
 
 static std::pair<int,int> PAYOUT_TABLE[3];
@@ -100,6 +105,44 @@ int main() {
 
     read_payout_table();
 
+    mq_attr attr{};
+    attr.mq_flags = 0;
+    attr.mq_maxmsg = 10;
+    attr.mq_msgsize = sizeof(NewDataTypes::Msg2Judge);
+    attr.mq_curmsgs = 0;
+    auto judges_line_name = "/judgesline";
+    const auto judges_line = mq_open(judges_line_name, O_CREAT | O_RDWR, 0600, &attr);
+    if (judges_line == -1) {
+        cerr << errno << endl;
+        perror("mq_open");
+        exit(1);
+    }
+
+    if (const int pid = fork(); pid == 0) {
+        judge::run(judges_line, 1);
+    } else if (pid == -1) {
+        cerr << errno << endl;
+        perror("fork");
+        exit(1);
+    }
+
+    // Create the message with proper type
+    NewDataTypes::Msg2Judge msg;// Set message type
+    msg.id = 1;
+    msg.NN1 = NewDataTypes::NeuralNetwork(5,3);
+    msg.NN2 = NewDataTypes::NeuralNetwork(5,3);
+    msg.rounds_limit = stoi(RUN_PROPERTIES["rounds-limit"]);
 
 
+
+
+    if ( mq_send(judges_line,reinterpret_cast<const char *>(&msg),sizeof(msg),1) == -1) {
+        cout << errno;
+        exit(1);
+    }
+    sleep(1);
+    cout << endl << "--------------------------------------\n" << msg.to_string() << endl << "--------------------------------------\n";
+
+    mq_close(judges_line);
+    mq_unlink(judges_line_name);
 }
