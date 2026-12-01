@@ -27,29 +27,36 @@ class NewDataTypes {
         int input_nodes_count;
         std::vector<int> input_nodes;
 
-        Weights *in2hidden_weights;
+        Weights in2hidden_weights;
 
         int hidden_nodes_count;
         std::vector<int> hidden_nodes;
 
-        Weights *hidden2out_weights;
+        Weights hidden2out_weights;
 
         bool output;
 
         NeuralNetwork(int input_nodes_count, int hidden_nodes_count);
-        ~NeuralNetwork();
 
-        void set_input_weights(Weights *weights);
-        void set_output_weights(Weights *weights);
+        void set_input_weights(Weights weights);
+        void set_output_weights(Weights weights);
+
+        [[nodiscard]] std::string to_string() const;
     };
 
     struct Msg2Judge {
         long id;
-        NeuralNetwork *NN1;
-        NeuralNetwork *NN2;
-        int rounds_limit;
+        NeuralNetwork NN1;
+        NeuralNetwork NN2;
+        long rounds_limit;
 
         Msg2Judge();
+        Msg2Judge(long int id,
+        NeuralNetwork NN1,
+        NeuralNetwork NN2,
+        long rounds_limit );
+
+        [[nodiscard]] std::string to_string() const;
     };
 };
 

@@ -2,6 +2,8 @@
 // Created by Elmo on 23/11/2026.
 //
 
+#include <utility>
+
 #include "./NewDataTypes.h"
 
 #include "Generators.h"
@@ -27,33 +29,45 @@ void NewDataTypes::Weights::set_random_weights(const double min, const double ma
     gen.fill_array(this->width, this->height, min, max, this->weights);
 }
 
-NewDataTypes::NeuralNetwork::NeuralNetwork(const int input_nodes_count, const int hidden_nodes_count) :
-    in2hidden_weights(nullptr),
-    hidden2out_weights(nullptr), output(false) {
+NewDataTypes::NeuralNetwork::NeuralNetwork(const int input_nodes_count, const int hidden_nodes_count) : in2hidden_weights(input_nodes_count, hidden_nodes_count),
+    hidden2out_weights(hidden_nodes_count,1),
+    output(false) {
     this->input_nodes_count = input_nodes_count;
     this->input_nodes = std::vector<int>(this->input_nodes_count);
 
 
     this->hidden_nodes_count = hidden_nodes_count;
     this->hidden_nodes = std::vector<int>(this->hidden_nodes_count);
-
 }
 
-NewDataTypes::NeuralNetwork::~NeuralNetwork() {
-    delete this->in2hidden_weights;
-    delete this->hidden2out_weights;
-}
 
-void NewDataTypes::NeuralNetwork::set_input_weights(Weights *weights) {
-    delete this->in2hidden_weights;
-
+void NewDataTypes::NeuralNetwork::set_input_weights(Weights weights) {
     in2hidden_weights = weights;
 }
 
-void NewDataTypes::NeuralNetwork::set_output_weights(Weights *weights) {
-    delete this->hidden2out_weights;
-
+void NewDataTypes::NeuralNetwork::set_output_weights(Weights weights) {
     hidden2out_weights = weights;
+}
+
+std::string NewDataTypes::NeuralNetwork::to_string() const {
+    std::string msg = "\nInputs: " + std::to_string(this->input_nodes_count) + "\nHidden: " + std::to_string(this->hidden_nodes_count) + "\nOutputs: 1";
+    return msg;
+}
+
+NewDataTypes::Msg2Judge::Msg2Judge() : NN1(0,0), NN2(0,0) {
+    this->id = 0;
+    this->rounds_limit = 0;
+}
+
+NewDataTypes::Msg2Judge::Msg2Judge(long int id, NeuralNetwork NN1, NeuralNetwork NN2, long rounds_limit):
+        id(id), NN1(std::move(NN1)), NN2(std::move(NN2)), rounds_limit((rounds_limit)) {};
+
+std::string NewDataTypes::Msg2Judge::to_string() const {
+    std::string msg = "ID=" + std::to_string(this->id)
+                       + "\nNeural network 1:" + this->NN1.to_string()
+                       + "\nNeural network 2:" + this->NN2.to_string()
+                       + "\nRounds limit: " + std::to_string(this->rounds_limit);
+    return msg;
 }
 
 
