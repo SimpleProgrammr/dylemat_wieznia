@@ -24,5 +24,6 @@ add_executable(dylemat_wieznia GameMaster.cpp
         opensource-lib/cpp-properties/PropertiesUtils.h
         opensource-lib/cpp-properties/PropertiesUtils.cpp
         opensource-lib/cpp-properties/PropertyNotFoundException.h
+        subproc/Judge.cpp
 
 )
