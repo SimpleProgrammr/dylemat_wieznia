@@ -16,7 +16,7 @@ static int PRISONERS_LIMIT;
 static int GENERATIONS_LIMIT;
 static int JUDGES_LIMIT;
 static int SEM_TIMEOUT;
-static std::pair<int,int> PAYOUT_TABLE[4];
+static std::pair<int,int> PAYOUT_TABLE[3];
 
 static void setup_interface() {
 
@@ -86,23 +86,53 @@ static void setup_interface() {
 
 static void read_payout_table() {
     std::ifstream file("./config/payout_table.txt");
-
-    cout << "f";
+    int l = 0;
     if (!file.is_open()) {
-        cout << "r";
         raise(SIGQUIT);
+        cerr << "Error opening file ./config/payout_table.txt \n";
+        cerr << "Using default payout table.\n";
     }
+    else {
+        string line;
+        while (!file.eof()) {
+            getline(file,line);
+            if (line.length() < 3) {
+                continue;
+            }
+            if (line.find_first_of(';') != -1) {
+                pair payouts = {line.substr(0,line.find_first_of(';')), line.substr(line.find_first_of(';')+1, line.length())};
+                PAYOUT_TABLE[l].first = stoi(payouts.first);
+                PAYOUT_TABLE[l].second = stoi(payouts.second);
+                l++;
+            }
+        }
+    }
+
+    if (l < 3) {
+        PAYOUT_TABLE[0] = {3,3};
+        PAYOUT_TABLE[1] = {5,0};
+        PAYOUT_TABLE[2] = {1,1};
+    }
+
+    cout << "Payout Table" << endl;
+    cout << "           | Cooperate |   Defect  \n";
+    cout << "-----------------------------------\n";
+    cout << " Cooperate |    " << PAYOUT_TABLE[0].first << ',' << PAYOUT_TABLE[0].second << "    |    " << PAYOUT_TABLE[1].second << ',' << PAYOUT_TABLE[1].first<<"    \n";
+    cout << "-----------------------------------\n";
+    cout << "   Defect  |    " << PAYOUT_TABLE[1].first << ',' << PAYOUT_TABLE[1].second << "    |    " << PAYOUT_TABLE[2].first << ',' << PAYOUT_TABLE[2].second<<"    \n" ;
 }
 
 static void set_errors_handlers() {
     SignalHandlers::setup(SIGQUIT, sigquit_handler);
-    cout << "-";
+
 }
 
 int main() {
-    cout << "s";
+
     set_errors_handlers();
-    cout << "r";
+
     read_payout_table();
-    cout << "e";
+
+
+
 }
