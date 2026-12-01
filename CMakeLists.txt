@@ -15,4 +15,14 @@ add_executable(dylemat_wieznia GameMaster.cpp
         misc/Intercoms.h
         misc/SignalHandlers.cpp
         misc/SignalHandlers.h
+
+        opensource-lib/cpp-properties/Properties.h
+        opensource-lib/cpp-properties/Properties.cpp
+        opensource-lib/cpp-properties/PropertiesException.h
+        opensource-lib/cpp-properties/PropertiesParser.h
+        opensource-lib/cpp-properties/PropertiesParser.cpp
+        opensource-lib/cpp-properties/PropertiesUtils.h
+        opensource-lib/cpp-properties/PropertiesUtils.cpp
+        opensource-lib/cpp-properties/PropertyNotFoundException.h
+
 )

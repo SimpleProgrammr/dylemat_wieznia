@@ -26,8 +26,8 @@
 #include <string>
 #include <vector>
 #include <map>
-#include "../PropertiesException.h"
-#include "../PropertyNotFoundException.h"
+#include "PropertiesException.h"
+#include "PropertyNotFoundException.h"
 
 namespace cppproperties {
 

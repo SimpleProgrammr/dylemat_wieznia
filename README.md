@@ -14,8 +14,11 @@ Wartości przyjmowane z plików to:
 a 'D' że zdradził (ang. Defect). Na miejsce liter trzeba wstawić wartości numeryczne odpowiadające ilości punktów otrzymanych przez danego gracza w danym scenariuszu. Muszą być rozdzielone średnikiem.
 ```txt
 C;C
-C;D
 D;C
 D;D
 ```
 - [OPCJONALNE] starting_weights - TODO
+
+---
+Użyte biblioteki opensource:
+ - cpp-properties [here](https://github.com/fredyw/cpp-properties/tree/master)

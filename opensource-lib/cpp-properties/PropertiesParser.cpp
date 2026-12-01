@@ -22,8 +22,8 @@
 
 #include <fstream>
 #include <iostream>
-#include "../PropertiesParser.h"
-#include "../PropertiesUtils.h"
+#include "PropertiesParser.h"
+#include "PropertiesUtils.h"
 
 namespace cppproperties {
 
