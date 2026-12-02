@@ -14,6 +14,11 @@ public:
 
     int width, height;
 
+    explicit Array2D(const int size):
+    data(size, std::vector<T>(size)),
+    width(size),
+    height(size) {};
+
     Array2D(const int w ,const int h):
     data(h, std::vector<T>(w)),
     width(w),
@@ -66,6 +71,43 @@ public:
         return data[x];
     }
 
+    void wipe(T value = nullptr) {
+        for (int i = 0; i < height; i++) {
+            for (int j = 0; j < width; ++j) {
+                data[i][j] = value;
+            }
+        }
+    }
 
+    [[nodiscard]] std::pair<T*,int> to_1D_array() {
+        int size = height*width;
+        T* arr = new T[size];
+
+        return {arr, size};
+    }
+
+    void import_from_1D_array(T* arr, const int size) {
+        if (size/height != width) {
+            std::cerr << "Importing from array: size don't match internal dimensions" << std::endl;
+            throw std::runtime_error("Dimensions missmatch");
+        }else {
+            for (int i = 0; i < height; ++i) {
+                for (int j = 0; j < width; ++j) {
+                    data[i][j] = arr[width*i+j];
+                }
+            }
+        }
+    }
 };
+    template <typename TYPE>
+    static void printArray(TYPE* arr, long size, long items_per_line = -1, const char* delimiter = ", ") {
+        items_per_line = (items_per_line == -1) ? size : items_per_line;
+        for (int i = 0; i < size; ++i) {
+            if ( i % items_per_line == 0 ) {
+                std::cout << std::endl;
+            }
+            std::cout << arr[i] << delimiter;
+        }
 
+        std::cout.flush();
+    }
