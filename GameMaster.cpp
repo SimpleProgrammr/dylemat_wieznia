@@ -7,11 +7,13 @@
 #include <unistd.h>
 #include <mqueue.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <fcntl.h>
 #include <sys/mman.h>
 
 #include "misc/Array2D.h"
 #include "misc/Generators.h"
+#include "misc/Intercoms.h"
 #include "misc/SignalHandlers.h"
 #include "opensource-lib/cpp-properties/PropertiesParser.h"
 #include "subproc/Judge.cpp"
@@ -112,9 +114,46 @@ int main() {
 
     read_payout_table();
 
-    constexpr auto shm_name = "/scoreboard";
-    auto shm = shm_open();
+    Intercoms ic{};
 
+    auto scoreboard = Array2D<long int>(stoi(RUN_PROPERTIES["prisoners-per-generation"]));
+    auto [shm_scores, scores_size] = scoreboard.to_1D_array();
+
+    auto shm_ptr = ic.open_shm("/scoreboard", scores_size * sizeof(long) );
+
+    auto sem = ic.open_sem("test", 0);
+
+    if (fork() == 0) {
+
+        sem_wait(sem);
+        cout << "\nstart fork\n";
+                              cout.flush();
+        printArray(static_cast<long *>(shm_ptr), scores_size/100, 20);
+
+        sem_post(sem);
+        exit(0);
+    }
+
+    cout << "Counting" << endl;
+    for (int i = 0; i < scores_size; ++i) {
+        static_cast<long *>(shm_ptr)[i] = i;
+    }
+    cout << "Data ready";
+    cout.flush();
+
+
+
+cout << "----------------------\n";
+
+    cout << "Wiping" << endl;
+    for (int i = 0; i < scores_size; ++i) {
+        static_cast<long *>(shm_ptr)[i] = 0;
+    }
+
+
+    //Closing shared memory
+    ic.close_shm(shm_ptr);
+    cout.flush();
 
 
     mq_attr attr{};
@@ -156,4 +195,5 @@ int main() {
 
     mq_close(judges_line);
     mq_unlink(judges_line_name);
+
 }
