@@ -128,9 +128,10 @@ int main() {
 
     // Create the message with proper type
     NewDataTypes::Msg2Judge msg;// Set message type
-    msg.id = 1;
+    msg.NN1_id = 1;
     msg.NN1 = NewDataTypes::NeuralNetwork(5,3);
-    msg.NN2 = NewDataTypes::NeuralNetwork(5,3);
+    msg.NN2_id = 2;
+    msg.NN2 = NewDataTypes::NeuralNetwork(6,4);
     msg.rounds_limit = stoi(RUN_PROPERTIES["rounds-limit"]);
 
 

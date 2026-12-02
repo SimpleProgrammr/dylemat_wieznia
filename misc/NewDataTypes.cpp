@@ -50,23 +50,29 @@ void NewDataTypes::NeuralNetwork::set_output_weights(Weights weights) {
 }
 
 std::string NewDataTypes::NeuralNetwork::to_string() const {
-    std::string msg = "\nInputs: " + std::to_string(this->input_nodes_count) + "\nHidden: " + std::to_string(this->hidden_nodes_count) + "\nOutputs: 1";
+    std::string msg = "\tInputs: " + std::to_string(this->input_nodes_count) +
+            "\n\tHidden: " + std::to_string(this->hidden_nodes_count) +
+            "\n\tOutputs: 1";
     return msg;
 }
 
 NewDataTypes::Msg2Judge::Msg2Judge() : NN1(0,0), NN2(0,0) {
-    this->id = 0;
+    this->NN1_id = 0;
+    this->NN2_id = 0;
     this->rounds_limit = 0;
 }
 
-NewDataTypes::Msg2Judge::Msg2Judge(long int id, NeuralNetwork NN1, NeuralNetwork NN2, long rounds_limit):
-        id(id), NN1(std::move(NN1)), NN2(std::move(NN2)), rounds_limit((rounds_limit)) {};
+NewDataTypes::Msg2Judge::Msg2Judge(int NN1_id, NeuralNetwork NN1,int NN2_id, NeuralNetwork NN2, long rounds_limit):
+        NN1_id(NN1_id), NN1(std::move(NN1)),
+        NN2_id(NN2_id), NN2(std::move(NN2)),
+        rounds_limit((rounds_limit)) {};
 
 std::string NewDataTypes::Msg2Judge::to_string() const {
-    std::string msg = "ID=" + std::to_string(this->id)
-                       + "\nNeural network 1:" + this->NN1.to_string()
-                       + "\nNeural network 2:" + this->NN2.to_string()
-                       + "\nRounds limit: " + std::to_string(this->rounds_limit);
+    std::string msg = "\nNeural network 1:\n\tID: " + std::to_string(this->NN1_id)
+                           + "\n" + this->NN1.to_string() +
+                      "\nNeural network 2:\n\tID: " + std::to_string(this->NN2_id)
+                           + "\n" + this->NN2.to_string() +
+                      "\nRounds limit: " + std::to_string(this->rounds_limit) + "\n\n";
     return msg;
 }
 

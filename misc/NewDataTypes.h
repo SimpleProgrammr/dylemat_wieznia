@@ -45,14 +45,17 @@ class NewDataTypes {
     };
 
     struct Msg2Judge {
-        long id;
+        int NN1_id;
         NeuralNetwork NN1;
+        int NN2_id;
         NeuralNetwork NN2;
         long rounds_limit;
 
         Msg2Judge();
-        Msg2Judge(long int id,
+        Msg2Judge(
+        int NN1_id,
         NeuralNetwork NN1,
+        int NN2_id,
         NeuralNetwork NN2,
         long rounds_limit );
 
