@@ -6,6 +6,7 @@
 #include <list>
 #include <vector>
 #include <algorithm>
+#include <csignal>
 #include <iostream>
 #include <map>
 #include <utility>
@@ -14,6 +15,7 @@
 #include <unistd.h>
 #include <mqueue.h>
 #include <sys/mman.h>
+#include <string>
 
 class Intercoms {
 
@@ -46,6 +48,13 @@ class Intercoms {
 
     sem_t *open_sem(const char *name, const int value = 0, const int opening_flag = O_CREAT | O_RDWR, const int perm = 600) {
         sem_t *sem = sem_open(name, opening_flag, perm, value);
+
+        if (sem == nullptr) {
+            const std::string err = std::string("Unable to create semaphore ( name: ") + name  + " )";
+            perror("sem_open");
+            exit(1);
+        }
+
         semaphores.emplace(sem, name);
         return sem;
     }
@@ -60,8 +69,26 @@ class Intercoms {
 
     void* open_shm(const char *name, const long size , const int opening_flag = O_CREAT | O_RDWR, const int perm = 600) {
         const auto shm = shm_open(name, opening_flag, perm);
+
+        if (shm == -1) {
+            const std::string err = std::string("Unable to create shared memory ( name: ") + name  + " )";
+
+            perror("shm");
+            std::cerr << err << std::endl;
+            exit(1);
+        }
+
         ftruncate(shm,size);
         auto shm_ptr = mmap(nullptr, size,PROT_READ | PROT_WRITE, MAP_SHARED, shm, 0);
+
+        if (shm_ptr == MAP_FAILED) {
+            const std::string err = std::string("Unable to create shared memory ( name: ") + name  + " )";
+
+            perror("mmap");
+            std::cerr << err << std::endl;
+            exit(1);
+        }
+
 
         std::tuple comb = {name,shm, size};
         shared_memory.emplace(shm_ptr,comb);
@@ -82,8 +109,10 @@ class Intercoms {
     mqd_t open_mq(const char * name, mq_attr attributes, int opening_flags) {
         const auto mq = mq_open(name, O_CREAT | O_RDWR, 0600, &attributes);
         if (mq == -1) {
-            std::cerr << errno << std::endl;
+            const std::string err = std::string("Unable to create message queue ( name: ") + name  + " )";
+
             perror("mq_open");
+            std::cerr << err << std::endl;
             exit(1);
         }
 
