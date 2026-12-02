@@ -10,7 +10,7 @@
 #include "../misc/NewDataTypes.h"
 
 namespace judge {
-    static void run(mqd_t msq_id, const long int receiver_id) {
+    static void run(mqd_t msq_id, const long int receiver_id, void *shm_ptr = nullptr) {
         NewDataTypes::Msg2Judge msg;
         uint priority;
         mq_attr real{};
@@ -24,6 +24,8 @@ namespace judge {
         }
 
         std::cout <<"Message:\n"<< msg.to_string();
+
+
 
         exit(0);
     }
