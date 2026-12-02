@@ -24,11 +24,9 @@
 
 namespace cppproperties {
 
-Properties::Properties() {
-}
+Properties::Properties() = default;
 
-Properties::~Properties() {
-}
+Properties::~Properties() = default;
 
 std::string Properties::GetProperty(const std::string& key) const {
     if (properties.find(key) == properties.end()) {
