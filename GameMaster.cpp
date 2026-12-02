@@ -8,6 +8,7 @@
 #include <mqueue.h>
 #include <sys/stat.h>
 #include <fcntl.h>
+#include <sys/mman.h>
 
 #include "misc/Array2D.h"
 #include "misc/Generators.h"
@@ -18,12 +19,18 @@
 using namespace std;
 
 static pmr::map<string, string> RUN_PROPERTIES= {
+    // Run properties
     {"max-prisoners-processes","100"},
+    {"prisoners-per-generation","100"},
     {"rounds-limit","200"},
     {"rounds-min","100"},
     {"round-timeout","100"},
     {"max-parallel-games", "50"},
-    {"generations-limit","20"}
+    {"generations-limit","20"},
+    // Neural network properties
+    {"input-nodes", "5"},
+    {"hidden-nodes", "3"},
+
 };
 
 static std::pair<int,int> PAYOUT_TABLE[3];
@@ -105,12 +112,17 @@ int main() {
 
     read_payout_table();
 
+    constexpr auto shm_name = "/scoreboard";
+    auto shm = shm_open();
+
+
+
     mq_attr attr{};
     attr.mq_flags = 0;
     attr.mq_maxmsg = 10;
     attr.mq_msgsize = sizeof(NewDataTypes::Msg2Judge);
     attr.mq_curmsgs = 0;
-    auto judges_line_name = "/judgesline";
+    constexpr auto judges_line_name = "/judgesLine";
     const auto judges_line = mq_open(judges_line_name, O_CREAT | O_RDWR, 0600, &attr);
     if (judges_line == -1) {
         cerr << errno << endl;
@@ -133,8 +145,6 @@ int main() {
     msg.NN2_id = 2;
     msg.NN2 = NewDataTypes::NeuralNetwork(6,4);
     msg.rounds_limit = stoi(RUN_PROPERTIES["rounds-limit"]);
-
-
 
 
     if ( mq_send(judges_line,reinterpret_cast<const char *>(&msg),sizeof(msg),1) == -1) {
