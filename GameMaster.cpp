@@ -22,16 +22,15 @@ using namespace std;
 
 static pmr::map<string, string> RUN_PROPERTIES= {
     // Run properties
-    {"max-prisoners-processes","100"},
-    {"prisoners-per-generation","100"},
-    {"rounds-limit","200"},
-    {"rounds-min","100"},
-    {"round-timeout","100"},
-    {"max-parallel-games", "50"},
-    {"generations-limit","20"},
+        {"prisoners-per-generation","100"},
+        {"rounds-limit","200"},
+        {"rounds-min","100"},
+        {"round-timeout","100"},
+        {"max-parallel-games", "50"},
+        {"generations-limit","20"},
     // Neural network properties
-    {"input-nodes", "5"},
-    {"hidden-nodes", "3"},
+        {"input-nodes", "5"},
+        {"hidden-nodes", "3"},
 
 };
 
@@ -161,13 +160,7 @@ cout << "----------------------\n";
     attr.mq_maxmsg = 10;
     attr.mq_msgsize = sizeof(NewDataTypes::Msg2Judge);
     attr.mq_curmsgs = 0;
-    constexpr auto judges_line_name = "/judgesLine";
-    const auto judges_line = mq_open(judges_line_name, O_CREAT | O_RDWR, 0600, &attr);
-    if (judges_line == -1) {
-        cerr << errno << endl;
-        perror("mq_open");
-        exit(1);
-    }
+    const auto judges_line = ic.open_mq("/judgesLine", attr, O_CREAT | O_RDWR);
 
     if (const int pid = fork(); pid == 0) {
         judge::run(judges_line, 1);
