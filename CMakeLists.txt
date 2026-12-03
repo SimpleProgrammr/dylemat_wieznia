@@ -11,7 +11,6 @@ add_executable(dylemat_wieznia GameMaster.cpp
         misc/NewDataTypes.cpp
         misc/NewDataTypes.h
         misc/Array2D.h
-        misc/Intercoms.cpp
         misc/Intercoms.h
         misc/SignalHandlers.cpp
         misc/SignalHandlers.h

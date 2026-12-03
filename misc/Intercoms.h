@@ -46,6 +46,8 @@ class Intercoms {
         }
     };
 
+
+
     sem_t *open_sem(const char *name, const int value = 0, const int opening_flag = O_CREAT | O_RDWR, const int perm = 600) {
         sem_t *sem = sem_open(name, opening_flag, perm, value);
 
@@ -66,6 +68,8 @@ class Intercoms {
 
         semaphores.erase(sem);
     }
+
+
 
     void* open_shm(const char *name, const long size , const int opening_flag = O_CREAT | O_RDWR, const int perm = 600) {
         const auto shm = shm_open(name, opening_flag, perm);
@@ -105,6 +109,8 @@ class Intercoms {
         shm_unlink(name);
 
     }
+
+
 
     mqd_t open_mq(const char * name, mq_attr attributes, int opening_flags) {
         const auto mq = mq_open(name, O_CREAT | O_RDWR, 0600, &attributes);
