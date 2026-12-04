@@ -9,8 +9,34 @@
 
 
 class Generators {
-
     std::mt19937 GEN;
+
+public:
+    Generators() {
+        GEN = std::mt19937(std::random_device{}());
+    }
+    Generators(const long seed) {
+        GEN = std::mt19937(seed);
+    }
+
+    template<typename T = double>
+    void fill_array(const int width, const int height, T min, T max, Array2D<T>* arr) {
+        for (int i=0; i<width; i++) {
+            for (int j=0; j<height; j++) {
+                arr->set(i,j, get_rand_real<T>(min, max) );
+            }
+        }
+    }
+
+    template<typename T = int>
+    void fill_array_int(const int width, const int height, T min, T max, Array2D<T>* arr) {
+        for (int i=0; i<width; i++) {
+            for (int j=0; j<height; j++) {
+                arr->set(i,j, get_rand_int<T>(min, max) );
+            }
+        }
+    }
+
 
     template<typename T>
     T get_rand_real(T min, T max) {
@@ -25,29 +51,4 @@ class Generators {
 
         return rand(GEN);
     }
-
-
-    public:
-    Generators() {
-        GEN = std::mt19937(std::random_device{}());
-    }
-
-    template<typename T = double>
-    void fill_array(const int width, const int height, T min, T max, Array2D<T>* arr) {
-        for (int i=0; i<width; i++) {
-            for (int j=0; j<height; j++) {
-                arr->set(i,j, get_rand_real<T>(min, max) );
-            }
-        }
-     }
-
-    template<typename T = int>
-    void fill_array_int(const int width, const int height, T min, T max, Array2D<T>* arr) {
-        for (int i=0; i<width; i++) {
-            for (int j=0; j<height; j++) {
-                arr->set(i,j, get_rand_int<T>(min, max) );
-            }
-        }
-     }
-
 };
