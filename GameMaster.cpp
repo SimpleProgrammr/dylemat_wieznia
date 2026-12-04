@@ -6,10 +6,9 @@
 #include <semaphore.h>
 #include <unistd.h>
 #include <mqueue.h>
+#include <thread>
 #include <sys/stat.h>
 #include <sys/wait.h>
-#include <fcntl.h>
-#include <sys/mman.h>
 
 #include "misc/Array2D.h"
 #include "misc/Generators.h"
@@ -31,6 +30,8 @@ static pmr::map<string, string> RUN_PROPERTIES= {
     // Neural network properties
         {"input-nodes", "5"},
         {"hidden-nodes", "3"},
+        {"min-weight", "0.0"},
+        {"max-weight", "10.5"}
 
 };
 
