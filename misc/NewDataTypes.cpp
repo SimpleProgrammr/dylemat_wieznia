@@ -40,6 +40,14 @@ NewDataTypes::NeuralNetwork::NeuralNetwork(const int input_nodes_count, const in
     this->hidden_nodes = std::vector<int>(this->hidden_nodes_count);
 }
 
+void NewDataTypes::NeuralNetwork::gen_all_weights(double min, double max) {
+    this->in2hidden_weights = NewDataTypes::Weights(this->input_nodes_count,this->hidden_nodes_count);
+    this->in2hidden_weights.set_random_weights(min, max);
+
+    this->hidden2out_weights = NewDataTypes::Weights(this->hidden_nodes_count,1);
+    this->hidden2out_weights.set_random_weights(min,max);
+}
+
 
 void NewDataTypes::NeuralNetwork::set_input_weights(Weights weights) {
     in2hidden_weights = weights;

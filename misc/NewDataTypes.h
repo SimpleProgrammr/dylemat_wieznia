@@ -38,6 +38,7 @@ class NewDataTypes {
 
         NeuralNetwork(int input_nodes_count, int hidden_nodes_count);
 
+        void gen_all_weights(double min, double max);
         void set_input_weights(Weights weights);
         void set_output_weights(Weights weights);
 
