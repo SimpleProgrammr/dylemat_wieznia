@@ -49,9 +49,18 @@ class Intercoms {
 
 
     sem_t *open_sem(const char *name, const int value = 0, const int opening_flag = O_CREAT | O_RDWR, const int perm = 600) {
+        bool t = false;
+    sem_opening:
         sem_t *sem = sem_open(name, opening_flag, perm, value);
 
-        if (sem == nullptr) {
+        if (sem == nullptr){
+
+            if (!t) {
+                sem_unlink(name);
+                t = true;
+                goto sem_opening;
+            }
+
             const std::string err = std::string("Unable to create semaphore ( name: ") + name  + " )";
             perror("sem_open");
             exit(1);
@@ -71,10 +80,19 @@ class Intercoms {
 
 
 
-    void* open_shm(const char *name, const long size , const int opening_flag = O_CREAT | O_RDWR, const int perm = 600) {
+    void* open_shm(const char *name, const unsigned long size , const int opening_flag = O_CREAT | O_RDWR, const int perm = 600) {
+        bool t = false;
+    shm_opening:
         const auto shm = shm_open(name, opening_flag, perm);
 
         if (shm == -1) {
+
+            if (!t) {
+                shm_unlink(name);
+                t = true;
+                goto shm_opening;
+            }
+
             const std::string err = std::string("Unable to create shared memory ( name: ") + name  + " )";
 
             perror("shm");
@@ -82,12 +100,17 @@ class Intercoms {
             exit(1);
         }
 
-        ftruncate(shm,size);
+        if (ftruncate(shm,size) == -1) {
+            perror("ftruncate");
+            exit(1);
+        };
+
         auto shm_ptr = mmap(nullptr, size,PROT_READ | PROT_WRITE, MAP_SHARED, shm, 0);
 
         if (shm_ptr == MAP_FAILED) {
-            const std::string err = std::string("Unable to create shared memory ( name: ") + name  + " )";
-
+            const std::string err = std::string("Unable to map shared memory ( name: ") + name  + " )";
+            shm_unlink(name);
+            close(shm);
             perror("mmap");
             std::cerr << err << std::endl;
             exit(1);
@@ -112,9 +135,19 @@ class Intercoms {
 
 
 
-    mqd_t open_mq(const char * name, mq_attr attributes, int opening_flags) {
-        const auto mq = mq_open(name, O_CREAT | O_RDWR, 0600, &attributes);
+    mqd_t open_mq(const char * name, mq_attr &attributes, const int opening_flags = O_CREAT | O_RDWR, const int perm = 0600) {
+
+        bool t =false;
+    mq_opening:
+        const auto mq = mq_open(name, opening_flags, perm, &attributes);
         if (mq == -1) {
+
+            if (!t) {
+                mq_unlink(name);
+                t = true;
+                goto mq_opening;
+            }
+
             const std::string err = std::string("Unable to create message queue ( name: ") + name  + " )";
 
             perror("mq_open");
