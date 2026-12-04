@@ -104,8 +104,6 @@ static void set_errors_handlers() {
 
 }
 
-
-
 int main() {
 
     set_errors_handlers();
@@ -115,79 +113,135 @@ int main() {
     read_payout_table();
 
     Intercoms ic{};
+    Generators rdgen{};
 
     auto scoreboard = Array2D<long int>(stoi(RUN_PROPERTIES["prisoners-per-generation"]));
-    auto [shm_scores, scores_size] = scoreboard.to_1D_array();
+    auto [ shm_scores, scores_size ] = scoreboard.to_1D_array();
 
-    auto shm_ptr = ic.open_shm("/scoreboard", scores_size * sizeof(long) );
+    const auto scoreboard_shm = ic.open_shm("/scoreboard", scores_size * sizeof(long) );
+    const auto sb_sem = ic.open_sem("scoreboard-sem",1);
 
-    auto sem = ic.open_sem("test", 0);
+    mq_attr judges_line_attr{};
+    judges_line_attr.mq_maxmsg = stoi(RUN_PROPERTIES["max-parallel-games"]) + 1;
+    judges_line_attr.mq_msgsize = sizeof(NewDataTypes::Msg2Judge);
+    auto judges_line = ic.open_mq("/judges-line", judges_line_attr);
 
-    if (fork() == 0) {
 
-        sem_wait(sem);
-        cout << "\nstart fork\n";
-                              cout.flush();
-        printArray(static_cast<long *>(shm_ptr), scores_size/100, 20);
+    vector<NewDataTypes::NeuralNetwork> NN_collection;
 
-        sem_post(sem);
-        exit(0);
+
+    const int NN_in_run =stoi(RUN_PROPERTIES["prisoners-per-generation"]);
+
+
+    // Process launcher
+    thread thr([&]() {
+        const auto proc_limiter = ic.open_sem("proces-count-limiter", stoi(RUN_PROPERTIES["max-parallel-games"]) );
+
+        const unsigned long runs_reg_size = sizeof(int)*NN_in_run*NN_in_run*2;
+        const auto runs_reg_shm = ic.open_shm("/run-reg", runs_reg_size);
+
+        // < PID, < RESULT, NN1_ID, NN2_ID > >
+        int error_counter = 0;
+
+
+        for (int i = 0; i < NN_in_run*NN_in_run ; i++) {
+            if (sem_trywait(proc_limiter) == -1) {
+                int res = 0;
+                int pid = wait(&res);
+                sem_post(proc_limiter);
+                i--;
+                continue;
+
+            };
+
+            if (const auto f= fork(); f == 0) {
+
+                cout << "\nstart fork: " << i <<endl;
+                int val = 0;
+                sem_getvalue(proc_limiter,&val);
+                cout << "Sem status: " << val << endl;
+
+                NewDataTypes::Msg2Judge msg{};
+                uint msg_priority;
+                mq_receive(judges_line, reinterpret_cast<char *>(&msg),sizeof(msg),&msg_priority);
+
+                const auto runs_reg = static_cast<int *>(runs_reg_shm);
+                auto sc_board = static_cast<long *>(scoreboard_shm);
+
+                cout << msg.to_string() << endl;
+                runs_reg[2*i]=msg.NN1_id;
+                runs_reg[2*i+1]=msg.NN2_id;
+                cout << runs_reg[2*i] << ", " <<runs_reg[2*i+1] << endl;
+
+                sem_wait(sb_sem);
+                sc_board[msg.NN1_id * NN_in_run + msg.NN2_id] += 100;
+                sem_post(sb_sem);
+
+
+
+                cout.flush();
+                exit(0);
+            }else if (f == -1){
+                perror("fork");
+                cerr << "Unable to create child process"<<endl;
+                i--;
+                error_counter++;
+                if (error_counter > 3) {
+                    exit(0);
+                }
+            }else {
+                error_counter -= ( error_counter > 0);
+            }
+        }
+
+        for (int i = 0; i < stoi(RUN_PROPERTIES["max-parallel-games"]) ; i++) {
+            wait(nullptr);
+            sem_post(proc_limiter);
+        }
+
+        printArray<int>(static_cast<int*>(runs_reg_shm), runs_reg_size/sizeof(int), 10);
+        return;
+    });
+
+    for (int i = 0; i < NN_in_run; i++ ) {
+        auto NN = NewDataTypes::NeuralNetwork(
+                stoi(RUN_PROPERTIES["input-nodes"]),
+                stoi(RUN_PROPERTIES["hidden-nodes"])
+                );
+
+        NN.gen_all_weights(
+             stod(RUN_PROPERTIES["min-weight"]),
+            stod(RUN_PROPERTIES["max-weight"])
+        );
+
+        NN_collection.push_back( NN );
     }
 
-    cout << "Counting" << endl;
-    for (int i = 0; i < scores_size; ++i) {
-        static_cast<long *>(shm_ptr)[i] = i;
-    }
-    cout << "Data ready";
-    cout.flush();
+    int rounds_max = stoi(RUN_PROPERTIES["rounds-limit"]);
+    int rounds_min = stoi(RUN_PROPERTIES["rounds-min"]);
+    int rounds = rdgen.get_rand_int(rounds_min, rounds_max);
 
+    for (int i = 0; i < NN_collection.size(); ++i) {
+        for (int j = 0; j < NN_collection.size(); ++j) {
+            auto msg = NewDataTypes::Msg2Judge(i, NN_collection[i],j,NN_collection[j] ,rounds);
 
-
-cout << "----------------------\n";
-
-    cout << "Wiping" << endl;
-    for (int i = 0; i < scores_size; ++i) {
-        static_cast<long *>(shm_ptr)[i] = 0;
+            mq_send(judges_line, reinterpret_cast<const char *>(&msg),sizeof(msg),1);
+        }
     }
 
+    thr.join();
 
-    //Closing shared memory
-    ic.close_shm(shm_ptr);
-    cout.flush();
+    cout << "---------------------------------------"<<endl;
+    cout << "---------------------------------------"<<endl<<endl;
 
+    scoreboard.import_from_1D_array(static_cast<long*>(scoreboard_shm),scores_size);
+    scoreboard.print();
 
-    mq_attr attr{};
-    attr.mq_flags = 0;
-    attr.mq_maxmsg = 10;
-    attr.mq_msgsize = sizeof(NewDataTypes::Msg2Judge);
-    attr.mq_curmsgs = 0;
-    const auto judges_line = ic.open_mq("/judgesLine", attr, O_CREAT | O_RDWR);
+    cout << "---------------------------------------"<<endl<<endl;
 
-    if (const int pid = fork(); pid == 0) {
-        judge::run(judges_line, 1);
-    } else if (pid == -1) {
-        cerr << errno << endl;
-        perror("fork");
-        exit(1);
-    }
-
-    // Create the message with proper type
-    NewDataTypes::Msg2Judge msg;// Set message type
-    msg.NN1_id = 1;
-    msg.NN1 = NewDataTypes::NeuralNetwork(5,3);
-    msg.NN2_id = 2;
-    msg.NN2 = NewDataTypes::NeuralNetwork(6,4);
-    msg.rounds_limit = stoi(RUN_PROPERTIES["rounds-limit"]);
+    printArray(static_cast<long*>(scoreboard_shm),scores_size, 10);
 
 
-    if ( mq_send(judges_line,reinterpret_cast<const char *>(&msg),sizeof(msg),1) == -1) {
-        cout << errno;
-        exit(1);
-    }
-    sleep(1);
-    cout << endl << "--------------------------------------\n" << msg.to_string() << endl << "--------------------------------------\n";
 
-    mq_close(judges_line);
-    mq_unlink(judges_line_name);
 
 }
