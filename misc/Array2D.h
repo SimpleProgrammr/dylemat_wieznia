@@ -98,6 +98,7 @@ public:
             }
         }
     }
+
 };
     template <typename TYPE>
     static void printArray(TYPE* arr, long size, long items_per_line = -1, const char* delimiter = ", ") {
@@ -106,8 +107,9 @@ public:
             if ( i % items_per_line == 0 ) {
                 std::cout << std::endl;
             }
-            std::cout << arr[i] << delimiter;
+            auto num = arr[i];
+            std::cout << num << delimiter;
         }
-
+        std::cout << std::endl;
         std::cout.flush();
     }
