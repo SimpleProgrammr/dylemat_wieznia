@@ -5,26 +5,27 @@
 #include <cstdlib>
 #include <sys/ipc.h>
 #include <sys/msg.h>
+#include <semaphore.h>
 #include <mqueue.h>
 
 #include "../misc/NewDataTypes.h"
 
+using namespace std;
+
 namespace judge {
-    static void run(const mqd_t msq_id, const long int receiver_id, void *shm_ptr) {
-        NewDataTypes::Msg2Judge msg;
+    static void run(const mqd_t judges_line, long *scoreboard_ptr, sem_t* sb_sem, const int NN_in_run) {
 
-        uint priority;
-
-        if (mq_receive(msq_id, reinterpret_cast<char *>(&msg), sizeof(NewDataTypes::Msg2Judge), &priority) ==-1) {
-            std::cerr << "Unable to receive message";
-            perror("mq_receive");
-            exit(1);
-        }
-
-        std::cout <<"Message:\n"<< msg.to_string();
+        NewDataTypes::Msg2Judge msg{};
+        uint msg_priority;
+        mq_receive(judges_line, reinterpret_cast<char *>(&msg),sizeof(msg),&msg_priority);
 
 
+        sem_wait(sb_sem);
+        scoreboard_ptr[msg.NN1_id * NN_in_run + msg.NN2_id] += 100;
+        sem_post(sb_sem);
 
+
+        cout.flush();
         exit(0);
     }
 
