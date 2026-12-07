@@ -97,7 +97,7 @@ class Intercoms {
 
             perror("shm");
             std::cerr << err << std::endl;
-            exit(1);
+            exit(errno);
         }
 
         if (ftruncate(shm,size) == -1) {
@@ -113,7 +113,7 @@ class Intercoms {
             close(shm);
             perror("mmap");
             std::cerr << err << std::endl;
-            exit(1);
+            exit(errno);
         }
 
 
