@@ -137,17 +137,29 @@ int main() {
     thread thr([&]() {
         const auto proc_limiter = ic.open_sem("proces-count-limiter", stoi(RUN_PROPERTIES["max-parallel-games"]) );
 
-        const unsigned long runs_reg_size = sizeof(int)*NN_in_run*NN_in_run*2;
+        const unsigned int runs_reg_size = sizeof(int)*NN_in_run*NN_in_run*2;
         const auto runs_reg_shm = ic.open_shm("/run-reg", runs_reg_size);
+
+        for (int i = 0; i < runs_reg_size/sizeof(int); ++i) {
+            static_cast<int*>(runs_reg_shm)[i]=i;
+        }
+
+        printArray( static_cast<int*>(runs_reg_shm), runs_reg_size/sizeof(int), 10);
+        cout << "-------------(-1)-------------\n";
 
         // < PID, < RESULT, NN1_ID, NN2_ID > >
         int error_counter = 0;
 
+        int failed_games_counter = 0;
 
         for (int i = 0; i < NN_in_run*NN_in_run ; i++) {
             if (sem_trywait(proc_limiter) == -1) {
                 int res = 0;
                 int pid = wait(&res);
+
+                if (res != 0 )
+                    failed_games_counter++;
+
                 sem_post(proc_limiter);
                 i--;
                 continue;
@@ -156,10 +168,11 @@ int main() {
 
             if (const auto f= fork(); f == 0) {
 
-                cout << "\nstart fork: " << i <<endl;
+
+                //cout << "\nstart fork: " << i <<endl;
                 int val = 0;
                 sem_getvalue(proc_limiter,&val);
-                cout << "Sem status: " << val << endl;
+                //cout << "Sem status: " << val << endl;
 
                 NewDataTypes::Msg2Judge msg{};
                 uint msg_priority;
@@ -168,15 +181,14 @@ int main() {
                 const auto runs_reg = static_cast<int *>(runs_reg_shm);
                 auto sc_board = static_cast<long *>(scoreboard_shm);
 
-                cout << msg.to_string() << endl;
+                //cout << msg.to_string() << endl;
                 runs_reg[2*i]=msg.NN1_id;
                 runs_reg[2*i+1]=msg.NN2_id;
-                cout << runs_reg[2*i] << ", " <<runs_reg[2*i+1] << endl;
+                //cout << runs_reg[2*i] << ", " <<runs_reg[2*i+1] << endl;
 
                 sem_wait(sb_sem);
                 sc_board[msg.NN1_id * NN_in_run + msg.NN2_id] += 100;
                 sem_post(sb_sem);
-
 
 
                 cout.flush();
@@ -195,9 +207,16 @@ int main() {
         }
 
         for (int i = 0; i < stoi(RUN_PROPERTIES["max-parallel-games"]) ; i++) {
-            wait(nullptr);
+            int res = 0;
+            auto pid = wait(&res);
+            if (res != 0 )
+                failed_games_counter++;
+            int val = sem_getvalue(proc_limiter, &val);
             sem_post(proc_limiter);
+
         }
+
+
 
         printArray<int>(static_cast<int*>(runs_reg_shm), runs_reg_size/sizeof(int), 10);
         return;
@@ -240,8 +259,5 @@ int main() {
     cout << "---------------------------------------"<<endl<<endl;
 
     printArray(static_cast<long*>(scoreboard_shm),scores_size, 10);
-
-
-
 
 }
