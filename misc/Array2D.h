@@ -101,9 +101,9 @@ public:
 
 };
     template <typename TYPE>
-    static void printArray(TYPE* arr, long size, long items_per_line = -1, const char* delimiter = ", ") {
-        items_per_line = (items_per_line == -1) ? size : items_per_line;
-        for (int i = 0; i < size; ++i) {
+    static void printArray(TYPE* arr, const unsigned long cells, long items_per_line = -1, const char* delimiter = ", ") {
+        items_per_line = (items_per_line == -1) ? cells : items_per_line;
+        for (int i = 0; i < cells; ++i) {
             if ( i % items_per_line == 0 ) {
                 std::cout << std::endl;
             }
