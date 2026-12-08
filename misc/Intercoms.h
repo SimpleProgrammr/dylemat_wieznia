@@ -4,13 +4,10 @@
 
 #pragma once
 #include <list>
-#include <vector>
-#include <algorithm>
 #include <csignal>
 #include <iostream>
 #include <map>
 #include <utility>
-#include <sys/fcntl.h>
 #include <semaphore.h>
 #include <unistd.h>
 #include <mqueue.h>
@@ -100,7 +97,7 @@ class Intercoms {
             exit(errno);
         }
 
-        if (ftruncate(shm,size) == -1) {
+        if (ftruncate(shm, static_cast<__off_t>(size)) == -1) {
             perror("ftruncate");
             exit(1);
         };
