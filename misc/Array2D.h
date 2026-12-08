@@ -12,9 +12,11 @@ private:
     std::vector< std::vector<T> > data;
 public:
 
-    int width, height;
+    int width{}, height{};
 
-    explicit Array2D(const int size):
+    Array2D() = default;
+
+    Array2D(const int size):
     data(size, std::vector<T>(size)),
     width(size),
     height(size) {};
@@ -59,10 +61,8 @@ public:
         return *this;
     }
 
-    Array2D& operator =(const Array2D<T> &other) {
-        data = other.data;
-        return *this;
-    }
+    Array2D& operator =(const Array2D<T> &other) = default;
+
     Array2D& operator =( std::vector< std::vector<T> > other) {
         data = other;
         return *this;
@@ -80,13 +80,13 @@ public:
     }
 
     [[nodiscard]] std::pair<T*,int> to_1D_array() {
-        int size = height*width;
+        long size = height*width;
         T* arr = new T[size];
 
         return {arr, size};
     }
 
-    void import_from_1D_array(T* arr, const int size) {
+    void import_from_1D_array(T* arr, const long size) {
         if (size/height != width) {
             std::cerr << "Importing from array: size don't match internal dimensions" << std::endl;
             throw std::runtime_error("Dimensions missmatch");
@@ -101,7 +101,7 @@ public:
 
 };
     template <typename TYPE>
-    static void printArray(TYPE* arr, const unsigned long cells, long items_per_line = -1, const char* delimiter = ", ") {
+    static void printArray(TYPE* arr, const long cells, long items_per_line = -1, const char* delimiter = ", ") {
         items_per_line = (items_per_line == -1) ? cells : items_per_line;
         for (int i = 0; i < cells; ++i) {
             if ( i % items_per_line == 0 ) {
