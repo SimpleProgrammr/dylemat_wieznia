@@ -99,6 +99,8 @@ public:
         }
     }
 
+    auto begin() { return data.begin(); };
+    auto end() {return data.end(); }
 };
     template <typename TYPE>
     static void printArray(TYPE* arr, const long cells, long items_per_line = -1, const char* delimiter = ", ") {
