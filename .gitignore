@@ -1,3 +1,4 @@
 /GameMaster.dSYM/
 .gitignore
 .idea
+/cmake*
