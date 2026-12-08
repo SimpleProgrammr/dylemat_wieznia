@@ -150,7 +150,7 @@ static void set_limits() {
 
 }
 
-static void generate_random_NNs(vector<NewDataTypes::NeuralNetwork> NN_collection, const int NN_in_run) {
+static void generate_random_NNs(vector<NewDataTypes::NeuralNetwork> &NN_collection, const int NN_in_run) {
     // Creating weights for NNs
     for (int i = 0; i < NN_in_run; i++ ) {
         auto NN = NewDataTypes::NeuralNetwork(
@@ -291,7 +291,6 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
             }
         }
     }
-    return;
 }
 
 int main() {
@@ -345,13 +344,28 @@ int main() {
             }
             const auto win_nn = NN_collection[id];
             bool first = true;
+
+
+            double max_offset = stod(RUN_PROPERTIES["max-w-offset"]);
+            double min_offset = stod(RUN_PROPERTIES["min-w-offset"]);
+            auto in2hidd_offsets = NewDataTypes::Weights(
+                stoi(RUN_PROPERTIES["input-nodes"]),
+                stoi(RUN_PROPERTIES["hidden-nodes"])
+            );
+            auto hidd2out_offsets = NewDataTypes::Weights(
+                stoi(RUN_PROPERTIES["hidden-nodes"]),
+                1
+            );
+
             for ( auto &nn : NN_collection) {
                 nn = win_nn;
                 if (first) {
                     first = false;
                     continue;
                 }
-
+                RDGEN.fill_2D_array<double>( in2hidd_offsets.weights ,max_offset, min_offset );
+                RDGEN.fill_2D_array<double>( hidd2out_offsets.weights ,max_offset, min_offset );
+                nn.apply_offsets(in2hidd_offsets, hidd2out_offsets);
             }
 
 
