@@ -20,19 +20,25 @@ public:
     }
 
     template<typename T = double>
-    void fill_2D_array(const int width, const int height, T min, T max, Array2D<T>* arr) {
-        for (int i=0; i<width; i++) {
-            for (int j=0; j<height; j++) {
-                arr->set(i,j, get_rand_real<T>(min, max) );
+    void fill_2D_array( Array2D<T>* arr, T min, T max, int height = -1, int width = -1 ) {
+        width = width == -1 ? arr->width : width;
+        height = height == -1 ? arr->height : height;
+
+        for (int h=0; h<height; h++) {
+            for (int w=0; w<width; w++) {
+                arr->set(h, w, get_rand_real<T>(min, max) );
             }
         }
     }
 
     template<typename T = int>
-    void fill_2D_array_int(const int width, const int height, T min, T max, Array2D<T>* arr) {
-        for (int i=0; i<width; i++) {
-            for (int j=0; j<height; j++) {
-                arr->set(i,j, get_rand_int<T>(min, max) );
+    void fill_2D_array_int( Array2D<T>* arr, T min, T max, int width = -1, int height = -1) {
+        width = width == -1 ? arr->width : width;
+        height = height == -1 ? arr->height : height;
+
+        for (int h=0; h<height; h++) {
+            for (int w=0; w<width; w++) {
+                arr->set(h, w, get_rand_int<T>(min, max) );
             }
         }
     }
