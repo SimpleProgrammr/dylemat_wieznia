@@ -40,6 +40,7 @@ static std::pair<int,int> PAYOUT_TABLE[3];
 static Intercoms IC{};
 static Generators RDGEN{};
 static int ROUNDS;
+static int GENERATIONS_LIMIT;
 // Scoreboard
     static Array2D<long> SCOREBOARD;
     static long * SHM_SCOREBOARD_ARR;
@@ -132,11 +133,20 @@ static void prepare_ipc() {
     JUDGES_LINE = IC.open_mq("/judges-line", judges_line_attr);
 }
 
-static void set_rounds_limit() {
+static void set_limits() {
     // Getting Round length
     const int rounds_max = stoi(RUN_PROPERTIES["rounds-limit"]);
     const int rounds_min = stoi(RUN_PROPERTIES["rounds-min"]);
+    GENERATIONS_LIMIT = stoi(RUN_PROPERTIES["generations-limit"]);
+
+    if (rounds_max == -1 || rounds_min == -1 || GENERATIONS_LIMIT == -1) {
+        cerr<< "Error in properties file. Exiting";
+        perror("stoi");
+        exit(errno);
+    }
+
     ROUNDS = RDGEN.get_rand_int(rounds_min, rounds_max);
+
 }
 
 static void generate_random_NNs(vector<NewDataTypes::NeuralNetwork> NN_collection, const int NN_in_run) {
@@ -290,7 +300,7 @@ int main() {
 
     read_payout_table();
 
-    set_rounds_limit();
+    set_limits();
 
     prepare_ipc();
 
@@ -298,10 +308,9 @@ int main() {
     vector<NewDataTypes::NeuralNetwork> NN_collection;
     const int NN_in_run =stoi(RUN_PROPERTIES["prisoners-per-generation"]);
 
-
+    while ()
     // Judges process launcher
     thread thr(judges_dispatcher,NN_collection, NN_in_run);
-
 
     generate_random_NNs(NN_collection, NN_in_run);
 
