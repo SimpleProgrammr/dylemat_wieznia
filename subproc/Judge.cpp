@@ -1,10 +1,7 @@
 //
-// Created by pelon.michal.158208 on 12/1/26.
+// Created by Elmo on 12/1/26.
 //
 
-#include <cstdlib>
-#include <sys/ipc.h>
-#include <sys/msg.h>
 #include <semaphore.h>
 #include <mqueue.h>
 
@@ -21,7 +18,7 @@ namespace judge {
 
 
         sem_wait(sb_sem);
-        scoreboard_ptr[msg.NN1_id * NN_in_run + msg.NN2_id] += 100;
+        scoreboard_ptr[msg.NN1_id * NN_in_run + msg.NN2_id] = msg.NN1_id + msg.NN2_id + msg.rounds_limit;
         sem_post(sb_sem);
 
 
