@@ -16,6 +16,10 @@ double NewDataTypes::Weights::get_weight(const int w, const int h) const {
     return this->weights->get(w, h);
 }
 
+std::vector<double> NewDataTypes::Weights::operator[](const int i) const {
+    return this->weights->get(i);
+}
+
 void NewDataTypes::Weights::set_weight(const int w, const int h, const double val) const {
     this->weights->set(w, h, val);
 }
@@ -26,7 +30,7 @@ void NewDataTypes::Weights::set_weights(const int w, const int h, Array2D<double
 
 void NewDataTypes::Weights::set_random_weights(const double min, const double max) const {
     auto gen = Generators();
-    gen.fill_array(this->width, this->height, min, max, this->weights);
+    gen.fill_2D_array(this->width, this->height, min, max, this->weights);
 }
 
 NewDataTypes::NeuralNetwork::NeuralNetwork(const int input_nodes_count, const int hidden_nodes_count) : in2hidden_weights(input_nodes_count, hidden_nodes_count),
@@ -55,6 +59,19 @@ void NewDataTypes::NeuralNetwork::set_input_weights(Weights weights) {
 
 void NewDataTypes::NeuralNetwork::set_output_weights(Weights weights) {
     hidden2out_weights = weights;
+}
+
+void NewDataTypes::NeuralNetwork::apply_offsets(const Weights in2hidden, const Weights hidden2out) const {
+    for (int i = 0; i < this->in2hidden_weights.height; i++) {
+        for (int j = 0; i < this->in2hidden_weights.width; j++) {
+            this->in2hidden_weights[i][j] += in2hidden[i][j];
+        }
+    }
+    for (int i = 0; i < this->hidden2out_weights.height; i++) {
+        for (int j = 0; i < this->hidden2out_weights.width; j++) {
+            this->in2hidden_weights[i][j] += hidden2out[i][j];
+        }
+    }
 }
 
 std::string NewDataTypes::NeuralNetwork::to_string() const {

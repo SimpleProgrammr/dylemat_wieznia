@@ -17,6 +17,7 @@ class NewDataTypes {
         Weights(int w, int h);
 
         [[nodiscard]] double get_weight(int w, int h) const;
+        [[nodiscard]] std::vector<double> operator[](int i) const;
         void set_weight(int w, int h, double val) const;
         void set_weights(int w, int h, Array2D<double> *vals);
         void set_random_weights(double min, double max) const;
@@ -41,6 +42,7 @@ class NewDataTypes {
         void gen_all_weights(double min, double max);
         void set_input_weights(Weights weights);
         void set_output_weights(Weights weights);
+        void apply_offsets(Weights in2hidden, Weights hidden2out) const;
 
         [[nodiscard]] std::string to_string() const;
     };
