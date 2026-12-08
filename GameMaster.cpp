@@ -18,6 +18,7 @@
 
 using namespace std;
 
+// Run env variables
 static pmr::map<string, string> RUN_PROPERTIES= {
     // Run properties
         {"prisoners-per-generation","100"},
@@ -33,8 +34,18 @@ static pmr::map<string, string> RUN_PROPERTIES= {
         {"max-weight", "10.5"}
 
 };
-
 static std::pair<int,int> PAYOUT_TABLE[3];
+
+//Global variables
+static Intercoms IC{};
+static Generators RDGEN{};
+static int ROUNDS;
+// Scoreboard
+    static Array2D<long> SCOREBOARD;
+    static long * SHM_SCOREBOARD_ARR;
+    static sem_t * SB_SEM;
+// Judges Message Line
+    static mqd_t JUDGES_LINE;
 
 static void read_payout_table() {
     std::ifstream file("./config/payout_table.txt");
@@ -101,7 +112,175 @@ static void read_properties_file() {
 
 static void set_errors_handlers() {
     SignalHandlers::setup(SIGQUIT, sigquit_handler);
+}
 
+static void prepare_ipc() {
+    // Setting scoreboard
+    SCOREBOARD = Array2D<long int>(stoi(RUN_PROPERTIES["prisoners-per-generation"]));
+    SHM_SCOREBOARD_ARR = static_cast<long *>( IC.open_shm("/scoreboard", SCOREBOARD.width*SCOREBOARD.height * sizeof(long) ) );
+    // Filling scoreboard with -1 for easy fail tracking
+    for (int i = 0; i < SCOREBOARD.width*SCOREBOARD.height; ++i) {
+        SHM_SCOREBOARD_ARR[i]=-1;
+    }
+    // Scoreboard semaphore
+    SB_SEM = IC.open_sem("scoreboard-sem",1);
+
+    // Setting up message queues
+    mq_attr judges_line_attr{};
+    judges_line_attr.mq_maxmsg = stoi(RUN_PROPERTIES["max-parallel-games"]) + 1;
+    judges_line_attr.mq_msgsize = sizeof(NewDataTypes::Msg2Judge);
+    JUDGES_LINE = IC.open_mq("/judges-line", judges_line_attr);
+}
+
+static void set_rounds_limit() {
+    // Getting Round length
+    const int rounds_max = stoi(RUN_PROPERTIES["rounds-limit"]);
+    const int rounds_min = stoi(RUN_PROPERTIES["rounds-min"]);
+    ROUNDS = RDGEN.get_rand_int(rounds_min, rounds_max);
+}
+
+static void generate_random_NNs(vector<NewDataTypes::NeuralNetwork> NN_collection, const int NN_in_run) {
+    // Creating weights for NNs
+    for (int i = 0; i < NN_in_run; i++ ) {
+        auto NN = NewDataTypes::NeuralNetwork(
+            stoi(RUN_PROPERTIES["input-nodes"]),
+            stoi(RUN_PROPERTIES["hidden-nodes"])
+        );
+
+        NN.gen_all_weights(
+            stod(RUN_PROPERTIES["min-weight"]),
+            stod(RUN_PROPERTIES["max-weight"])
+        );
+
+        NN_collection.push_back( NN );
+    }
+}
+
+static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_collection, const int NN_in_run) {
+    //Setting simultaneous processes limit
+    const auto proc_limiter = IC.open_sem("proces-count-limiter", stoi(RUN_PROPERTIES["max-parallel-games"]) );
+
+    // Errors counters for limited retries
+    int error_counter = 0;
+    int failed_games_counter = 0;
+
+    // Processes staring
+    for (int i = 0; i < NN_in_run*NN_in_run ; i++) {
+        // Taking dead processes exit codes along keeping limit
+        if (sem_trywait(proc_limiter) == -1) {
+            int res = 0;
+            wait(&res);
+
+            if (res != 0 )
+                failed_games_counter++;
+
+            sem_post(proc_limiter);
+            i--;
+            continue;
+        };
+
+        // Judges process launching
+        if (const auto f= fork(); f == 0) {
+            // TODO: Testing for now
+            judge::run(JUDGES_LINE, SHM_SCOREBOARD_ARR, SB_SEM, NN_in_run);
+        }
+        else if (f == -1){
+            // Fork() error handling
+            perror("fork");
+            cerr << "Unable to create child process"<<endl;
+            i--;
+            error_counter++;
+            if (error_counter > 3) {
+                kill(0, SIGTERM);
+                exit(errno);
+            }
+            // Retry to launch subprocess
+        }
+        else {
+            // Taking back error count if it runs smoothly again
+            error_counter -= ( error_counter > 0);
+        }
+    }
+
+    // Awaiting all sub processes to end
+    for (int i = 0; i < stoi(RUN_PROPERTIES["max-parallel-games"]) ; i++) {
+        int res = 0;
+        wait(&res);
+        if (res != 0 )
+            failed_games_counter++;
+        int val = sem_getvalue(proc_limiter, &val);
+        sem_post(proc_limiter);
+
+    }
+
+    //Rerun section
+    if (failed_games_counter > 0) {
+        // Collecting failed runs for rerun (1 rerun attempt)
+        sem_wait(SB_SEM);
+        printArray(SHM_SCOREBOARD_ARR, NN_in_run*NN_in_run, NN_in_run);
+        auto list_to_rerun = vector< std::pair<int,int> >();
+        for (int i = 0; i < NN_in_run; ++i) {
+            for (int j = 0; j < NN_in_run; ++j) {
+                if (SHM_SCOREBOARD_ARR[NN_in_run*i+j] == -1) {
+                    list_to_rerun.emplace_back(i,j);
+                }
+            }
+        }
+        if (failed_games_counter < list_to_rerun.size()) {
+            cerr << "Unknown difference in failed processes. Exiting...";
+            kill(0, SIGTERM);
+            exit(-1);
+        }
+
+        sem_post(SB_SEM);
+
+        // Rerunning failed games
+        for (int i  = 0 ; i < list_to_rerun.size(); i++) {
+            // Keeping games limit
+            if (sem_trywait(proc_limiter) == -1) {
+                int res = 0;
+                wait(&res);
+
+                // something brakes again whole run is being killed
+                if (res != 0 ) {
+                    cerr << "Rerun failed. Fix the environmental issues and try again\n";
+                    kill(0, SIGTERM);
+                    exit(res);
+                }
+
+                sem_post(proc_limiter);
+                i--;
+                continue;
+            }
+
+            // Forking processes outside main thread ( for speed )
+            if (const auto f = fork(); f == 0) {
+                judge::run(JUDGES_LINE, SHM_SCOREBOARD_ARR, SB_SEM, NN_in_run);
+            }
+            else if (f==-1) {
+                perror("fork");
+                cerr << "Unable to create child process doing rerun"<<endl;
+                kill(0, SIGTERM);
+                exit(errno);
+            }
+            else {
+                // Preparing msg for judge
+                const auto nn1_id = list_to_rerun[i].first;
+                const auto nn2_id = list_to_rerun[i].second;
+                NewDataTypes::Msg2Judge msg{nn1_id,NN_collection[nn1_id], nn2_id, NN_collection[nn2_id], ROUNDS };
+                mq_send(JUDGES_LINE, reinterpret_cast<const char *>(&msg),sizeof(msg),1);
+
+                int res = 0;
+                wait(&res);
+                if (res != 0 ) {
+                    cerr << "Rerun process failed the task. Exiting...\n";
+                    kill(0, SIGTERM);
+                    exit(res);
+                }
+            }
+        }
+    }
+    return;
 }
 
 int main() {
@@ -111,30 +290,9 @@ int main() {
 
     read_payout_table();
 
-    Intercoms ic{};
-    Generators rdgen{};
+    set_rounds_limit();
 
-    // Getting Round length
-    int rounds_max = stoi(RUN_PROPERTIES["rounds-limit"]);
-    int rounds_min = stoi(RUN_PROPERTIES["rounds-min"]);
-    int rounds = rdgen.get_rand_int(rounds_min, rounds_max);
-
-    // Setting scoreboard
-    auto scoreboard = Array2D<long int>(stoi(RUN_PROPERTIES["prisoners-per-generation"]));
-    auto [ shm_scores, scores_size ] = scoreboard.to_1D_array();
-    const auto scoreboard_shm = static_cast<long *>( ic.open_shm("/scoreboard", scores_size * sizeof(long) ) );
-    // Filling scoreboard with -1 for easy fail tracking
-    for (int i = 0; i < scores_size; ++i) {
-        scoreboard_shm[i]=-1;
-    }
-    // Scoreboard semaphore
-    const auto sb_sem = ic.open_sem("scoreboard-sem",1);
-
-    // Setting up message queues
-    mq_attr judges_line_attr{};
-    judges_line_attr.mq_maxmsg = stoi(RUN_PROPERTIES["max-parallel-games"]) + 1;
-    judges_line_attr.mq_msgsize = sizeof(NewDataTypes::Msg2Judge);
-    auto judges_line = ic.open_mq("/judges-line", judges_line_attr);
+    prepare_ipc();
 
     // Creating DB of neural networks packages
     vector<NewDataTypes::NeuralNetwork> NN_collection;
@@ -142,159 +300,17 @@ int main() {
 
 
     // Judges process launcher
-    thread thr([&]() {
-        //Setting simultaneous processes limit
-        const auto proc_limiter = ic.open_sem("proces-count-limiter", stoi(RUN_PROPERTIES["max-parallel-games"]) );
+    thread thr(judges_dispatcher,NN_collection, NN_in_run);
 
-        // Errors counters for limited retries
-        int error_counter = 0;
-        int failed_games_counter = 0;
 
-        // Processes staring
-        for (int i = 0; i < NN_in_run*NN_in_run ; i++) {
-            // Taking dead processes exit codes along keeping limit
-            if (sem_trywait(proc_limiter) == -1) {
-                int res = 0;
-                wait(&res);
-
-                if (res != 0 )
-                    failed_games_counter++;
-
-                sem_post(proc_limiter);
-                i--;
-                continue;
-            };
-
-            // Judges process launching
-            if (const auto f= fork(); f == 0) {
-                // TODO: Testing for now
-                judge::run(judges_line, scoreboard_shm, sb_sem, NN_in_run);
-            }
-            else if (f == -1){
-                // Fork() error handling
-                perror("fork");
-                cerr << "Unable to create child process"<<endl;
-                i--;
-                error_counter++;
-                if (error_counter > 3) {
-                    kill(0, SIGTERM);
-                    exit(errno);
-                }
-                // Retry to launch subprocess
-            }
-            else {
-                // Taking back error count if it runs smoothly again
-                error_counter -= ( error_counter > 0);
-            }
-        }
-
-        // Awaiting all sub processes to end
-        for (int i = 0; i < stoi(RUN_PROPERTIES["max-parallel-games"]) ; i++) {
-            int res = 0;
-            wait(&res);
-            if (res != 0 )
-                failed_games_counter++;
-            int val = sem_getvalue(proc_limiter, &val);
-            sem_post(proc_limiter);
-
-        }
-
-        //Rerun section
-        if (failed_games_counter > 0) {
-            // Collecting failed runs for rerun (1 rerun attempt)
-            sem_wait(sb_sem);
-            printArray(scoreboard_shm, NN_in_run*NN_in_run, NN_in_run);
-            auto list_to_rerun = vector< std::pair<int,int> >();
-            for (int i = 0; i < NN_in_run; ++i) {
-                for (int j = 0; j < NN_in_run; ++j) {
-                    if (scoreboard_shm[NN_in_run*i+j] == -1) {
-                        list_to_rerun.emplace_back(i,j);
-                    }
-                }
-            }
-            if (failed_games_counter < list_to_rerun.size()) {
-                cerr << "Unknown difference in failed processes. Exiting...";
-                kill(0, SIGTERM);
-                exit(-1);
-            }
-
-            sem_post(sb_sem);
-
-            // Rerunning failed games
-            for (int i  = 0 ; i < list_to_rerun.size(); i++) {
-                // Keeping games limit
-                if (sem_trywait(proc_limiter) == -1) {
-                    int res = 0;
-                    wait(&res);
-
-                    // something brakes again whole run is being killed
-                    if (res != 0 ) {
-                        cerr << "Rerun failed. Fix the environmental issues and try again\n";
-                        kill(0, SIGTERM);
-                        exit(res);
-                    }
-
-                    sem_post(proc_limiter);
-                    i--;
-                    continue;
-                }
-
-                // Forking processes outside main thread ( for speed )
-                if (const auto f = fork(); f == 0) {
-                    judge::run(judges_line, scoreboard_shm, sb_sem, NN_in_run);
-                }
-                else if (f==-1) {
-                    perror("fork");
-                    cerr << "Unable to create child process doing rerun"<<endl;
-                    kill(0, SIGTERM);
-                    exit(errno);
-                }
-                else {
-                    // Preparing msg for judge
-                    const auto nn1_id = list_to_rerun[i].first;
-                    const auto nn2_id = list_to_rerun[i].second;
-                    NewDataTypes::Msg2Judge msg{nn1_id,NN_collection[nn1_id], nn2_id, NN_collection[nn2_id], rounds };
-                    mq_send(judges_line, reinterpret_cast<const char *>(&msg),sizeof(msg),1);
-
-                    int res = 0;
-                    wait(&res);
-                    if (res != 0 ) {
-                        cerr << "Rerun process failed the task. Exiting...\n";
-                        kill(0, SIGTERM);
-                        exit(res);
-                    }
-                }
-            }
-        }
-        return;
-    });
-
-    // Creating weights for NNs
-    for (int i = 0; i < NN_in_run; i++ ) {
-        auto NN = NewDataTypes::NeuralNetwork(
-                stoi(RUN_PROPERTIES["input-nodes"]),
-                stoi(RUN_PROPERTIES["hidden-nodes"])
-                );
-
-        NN.gen_all_weights(
-             stod(RUN_PROPERTIES["min-weight"]),
-            stod(RUN_PROPERTIES["max-weight"])
-        );
-
-        NN_collection.push_back( NN );
-    }
+    generate_random_NNs(NN_collection, NN_in_run);
 
     // Sending all possible combinations via Message Queue
     for (int i = 0; i < NN_collection.size(); ++i) {
         for (int j = 0; j < NN_collection.size(); ++j) {
-            auto msg = NewDataTypes::Msg2Judge(i, NN_collection[i],j,NN_collection[j] ,rounds);
+            auto msg = NewDataTypes::Msg2Judge(i, NN_collection[i],j,NN_collection[j], ROUNDS);
 
-            mq_attr attr{};
-            mq_getattr(judges_line,&attr);
-            cout << attr.mq_curmsgs << endl;
-            cout.flush();
-
-            mq_send(judges_line, reinterpret_cast<const char *>(&msg),sizeof(msg),1);
+            mq_send(JUDGES_LINE, reinterpret_cast<const char *>(&msg),sizeof(msg),1);
         }
     }
 
@@ -304,11 +320,6 @@ int main() {
     cout << "---------------------------------------"<<endl;
     cout << "---------------------------------------"<<endl<<endl;
 
-    scoreboard.import_from_1D_array(static_cast<long*>(scoreboard_shm),scores_size);
-    scoreboard.print();
-
-    cout << "---------------------------------------"<<endl<<endl;
-
-    printArray(static_cast<long*>(scoreboard_shm),scores_size, 10);
+    printArray(static_cast<long*>(SHM_SCOREBOARD_ARR),SCOREBOARD.width*SCOREBOARD.height, 10);
 
 }
