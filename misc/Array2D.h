@@ -26,8 +26,11 @@ public:
     width(w),
     height(h) {};
 
-    [[nodiscard]] T get(const int w, const int h) {
+    [[nodiscard]] T get(const int h, const int w) {
         return data[h][w];
+    }
+    [[nodiscard]] std::vector<T> get(const int h) {
+        return data[h];
     }
 
     void set(const int w, const int h, const T val) {

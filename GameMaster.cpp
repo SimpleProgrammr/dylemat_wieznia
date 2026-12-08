@@ -30,9 +30,10 @@ static pmr::map<string, string> RUN_PROPERTIES= {
     // Neural network properties
         {"input-nodes", "5"},
         {"hidden-nodes", "3"},
-        {"min-weight", "0.0"},
-        {"max-weight", "10.5"}
-
+        {"max-weight", "5.0"},
+        {"min-weight", "-5.0"},
+        {"max-w-offset", "1"},
+        {"min-w-offset", "-1"},
 };
 static std::pair<int,int> PAYOUT_TABLE[3];
 
@@ -308,27 +309,72 @@ int main() {
     vector<NewDataTypes::NeuralNetwork> NN_collection;
     const int NN_in_run =stoi(RUN_PROPERTIES["prisoners-per-generation"]);
 
-    while ()
-    // Judges process launcher
-    thread thr(judges_dispatcher,NN_collection, NN_in_run);
+    int curr_gen = 0;
 
-    generate_random_NNs(NN_collection, NN_in_run);
+    while (curr_gen < GENERATIONS_LIMIT) {
+        // Judges process launcher
+        thread thr(judges_dispatcher,NN_collection, NN_in_run);
 
-    // Sending all possible combinations via Message Queue
-    for (int i = 0; i < NN_collection.size(); ++i) {
-        for (int j = 0; j < NN_collection.size(); ++j) {
-            auto msg = NewDataTypes::Msg2Judge(i, NN_collection[i],j,NN_collection[j], ROUNDS);
+        if (curr_gen == 0)
+            // Start simulation
+            generate_random_NNs(NN_collection, NN_in_run);
+        else {
+            //Prepare next round
 
-            mq_send(JUDGES_LINE, reinterpret_cast<const char *>(&msg),sizeof(msg),1);
+            auto gen_scores = vector<pair<long,int>>(NN_in_run);
+            // Getting summarized points
+            for (int i = 0; i < NN_in_run; i++) {
+                gen_scores.emplace_back(std::accumulate(
+                   SCOREBOARD[i].begin(),
+                   SCOREBOARD[i].end(),
+                   0L
+                ),i);
+            }
+            // Getting a winner
+            long points = -1;
+            int id = -1;
+            for (const auto [pts, nn_id] : gen_scores) {
+                if (pts > points) {
+                    points = pts;
+                    id = nn_id;
+                }
+            }
+            if ( id == -1) {
+                cerr << "Error occurred in generation " << curr_gen << ". \n"
+                     << "Runtime error found during preparement to next generation. Exiting...\n";
+            }
+            const auto win_nn = NN_collection[id];
+            bool first = true;
+            for ( auto &nn : NN_collection) {
+                nn = win_nn;
+                if (first) {
+                    first = false;
+                    continue;
+                }
+
+            }
+
+
         }
+
+        // Sending all possible combinations via Message Queue
+        for (int i = 0; i < NN_collection.size(); ++i) {
+            for (int j = 0; j < NN_collection.size(); ++j) {
+                auto msg = NewDataTypes::Msg2Judge(i, NN_collection[i],j,NN_collection[j], ROUNDS);
+
+                mq_send(JUDGES_LINE, reinterpret_cast<const char *>(&msg),sizeof(msg),1);
+            }
+        }
+
+        // Sync with thread
+        thr.join();
+
+        cout << "---------------------------------------"<<endl;
+        cout << "---------------------------------------"<<endl<<endl;
+
+        SCOREBOARD.import_from_1D_array(SHM_SCOREBOARD_ARR, SCOREBOARD.width*SCOREBOARD.height);
+        SCOREBOARD.print();
+
+        curr_gen++;
     }
-
-    // Sync with thread
-    thr.join();
-
-    cout << "---------------------------------------"<<endl;
-    cout << "---------------------------------------"<<endl<<endl;
-
-    printArray(static_cast<long*>(SHM_SCOREBOARD_ARR),SCOREBOARD.width*SCOREBOARD.height, 10);
-
 }
