@@ -21,7 +21,7 @@ public:
     width(size),
     height(size) {};
 
-    Array2D(const int w ,const int h):
+    Array2D(const int h ,const int w):
     data(h, std::vector<T>(w)),
     width(w),
     height(h) {};
@@ -33,7 +33,7 @@ public:
         return data[h];
     }
 
-    void set(const int w, const int h, const T val) {
+    void set(const int h, const int w, const T val) {
         data[h][w] = val;
     }
 

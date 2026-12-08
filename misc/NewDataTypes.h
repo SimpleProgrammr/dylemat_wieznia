@@ -9,17 +9,17 @@ class NewDataTypes {
     
     struct Weights{
 
-    private:
-        Array2D<double> *weights;
     public:
+        Array2D<double> *weights;
+
         int width;
         int height;
-        Weights(int w, int h);
+        Weights(int h, int w);
 
-        [[nodiscard]] double get_weight(int w, int h) const;
+
         [[nodiscard]] std::vector<double> operator[](int i) const;
-        void set_weight(int w, int h, double val) const;
-        void set_weights(int w, int h, Array2D<double> *vals);
+        void set_weight(int h, int w, double val) const;
+        void set_weights(Array2D<double> *vals);
         void set_random_weights(double min, double max) const;
 
     };

@@ -8,29 +8,25 @@
 
 #include "Generators.h"
 
-NewDataTypes::Weights::Weights(int w , int h) : width(w), height(h) {
-    this->weights = new Array2D<double>(width, height);
-}
-
-double NewDataTypes::Weights::get_weight(const int w, const int h) const {
-    return this->weights->get(w, h);
+NewDataTypes::Weights::Weights(int h , int w) : width(w), height(h) {
+    this->weights = new Array2D<double>(height  , width);
 }
 
 std::vector<double> NewDataTypes::Weights::operator[](const int i) const {
     return this->weights->get(i);
 }
 
-void NewDataTypes::Weights::set_weight(const int w, const int h, const double val) const {
-    this->weights->set(w, h, val);
+void NewDataTypes::Weights::set_weight(const int h, const int w, const double val) const {
+    this->weights->set(h, w, val);
 }
 
-void NewDataTypes::Weights::set_weights(const int w, const int h, Array2D<double> *vals) {
+void NewDataTypes::Weights::set_weights(Array2D<double> *vals) {
     this->weights = vals;
 }
 
 void NewDataTypes::Weights::set_random_weights(const double min, const double max) const {
     auto gen = Generators();
-    gen.fill_2D_array(this->width, this->height, min, max, this->weights);
+    gen.fill_2D_array(this->weights, min, max);
 }
 
 NewDataTypes::NeuralNetwork::NeuralNetwork(const int input_nodes_count, const int hidden_nodes_count) : in2hidden_weights(input_nodes_count, hidden_nodes_count),
@@ -62,10 +58,15 @@ void NewDataTypes::NeuralNetwork::set_output_weights(Weights weights) {
 }
 
 void NewDataTypes::NeuralNetwork::apply_offsets(const Weights in2hidden, const Weights hidden2out) const {
-    for (int i = 0; i < this->in2hidden_weights.height; i++) {
-        for (int j = 0; i < this->in2hidden_weights.width; j++) {
-            this->in2hidden_weights[i][j] += in2hidden[i][j];
+
+    int i = 0 , j = 0;
+    for ( auto &v : *this->in2hidden_weights.weights) {
+        for ( auto &w : v) {
+            w += in2hidden[i][j];
+            j++;
         }
+        i++;
+        j=0;
     }
     for (int i = 0; i < this->hidden2out_weights.height; i++) {
         for (int j = 0; i < this->hidden2out_weights.width; j++) {
