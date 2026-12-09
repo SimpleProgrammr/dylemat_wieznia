@@ -10,17 +10,17 @@ class NewDataTypes {
     struct Weights{
 
     public:
-        Array2D<double> *weights;
+        Array2D<double> weights;
 
         int width;
         int height;
         Weights(int h, int w);
 
 
-        [[nodiscard]] std::vector<double> operator[](int i) const;
-        void set_weight(int h, int w, double val) const;
-        void set_weights(Array2D<double> *vals);
-        void set_random_weights(double min, double max) const;
+        [[nodiscard]] std::vector<double>& operator[](int i);
+        void set_weight(int h, int w, double val);
+        void set_weights(const Array2D<double> &vals);
+        void set_random_weights(double min, double max);
 
     };
 
@@ -40,9 +40,9 @@ class NewDataTypes {
         NeuralNetwork(int input_nodes_count, int hidden_nodes_count);
 
         void gen_all_weights(double min, double max);
-        void set_input_weights(Weights weights);
-        void set_output_weights(Weights weights);
-        void apply_offsets(Weights in2hidden, Weights hidden2out) const;
+        void set_input_weights(const Weights &weights);
+        void set_output_weights(const Weights &weights);
+        void apply_offsets( Weights &in2hidden, Weights &hidden2out);
 
         [[nodiscard]] std::string to_string() const;
     };
