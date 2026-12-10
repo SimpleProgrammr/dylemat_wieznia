@@ -212,6 +212,7 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
             error_counter -= ( error_counter > 0);
         }
     }
+    cout << "Judges dispatched. There is " << NN_in_run*NN_in_run << " of them\n";
 
     // Awaiting all sub processes to end
     for (int i = 0; i < stoi(RUN_PROPERTIES["max-parallel-games"]) ; i++) {
@@ -345,9 +346,12 @@ int main() {
             const auto win_nn = NN_collection[id];
             bool first = true;
 
+            cout << "--------------------------------------------------\n";
+            cout << "Winner of gen "<< curr_gen << " is NN " << id << endl;
+            cout << "--------------------------------------------------\n";
 
-            double max_offset = stod(RUN_PROPERTIES["max-w-offset"]);
-            double min_offset = stod(RUN_PROPERTIES["min-w-offset"]);
+            const double max_offset = stod(RUN_PROPERTIES["max-w-offset"]);
+            const double min_offset = stod(RUN_PROPERTIES["min-w-offset"]);
             auto in2hidd_offsets = NewDataTypes::Weights(
                 stoi(RUN_PROPERTIES["input-nodes"]),
                 stoi(RUN_PROPERTIES["hidden-nodes"])
@@ -383,8 +387,8 @@ int main() {
         // Sync with thread
         thr.join();
 
-        cout << "---------------------------------------"<<endl;
-        cout << "---------------------------------------"<<endl<<endl;
+        //cout << "---------------------------------------"<<endl;
+        //cout << "---------------------------------------"<<endl<<endl;
 
         SCOREBOARD.import_from_1D_array(SHM_SCOREBOARD_ARR, SCOREBOARD.width*SCOREBOARD.height);
         SCOREBOARD.print();
