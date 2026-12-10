@@ -210,6 +210,7 @@ class Intercoms {
             perror("pipe");
             exit(errno);
         }
+        pipes.emplace_back(pipe_fd[0], pipe_fd[1]);
         return {pipe_fd[0], pipe_fd[1]};
     }
 };
