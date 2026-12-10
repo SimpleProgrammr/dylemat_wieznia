@@ -52,7 +52,7 @@ class NewDataTypes {
         NeuralNetwork NN1;
         int NN2_id;
         NeuralNetwork NN2;
-        long rounds_limit;
+        int rounds_limit;
 
         Msg2Judge();
         Msg2Judge(
@@ -60,7 +60,7 @@ class NewDataTypes {
         NeuralNetwork NN1,
         int NN2_id,
         NeuralNetwork NN2,
-        long rounds_limit );
+        int rounds_limit );
 
         [[nodiscard]] std::string to_string() const;
     };

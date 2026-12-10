@@ -84,7 +84,7 @@ NewDataTypes::Msg2Judge::Msg2Judge() : NN1(0,0), NN2(0,0) {
     this->rounds_limit = 0;
 }
 
-NewDataTypes::Msg2Judge::Msg2Judge(int NN1_id, NeuralNetwork NN1,int NN2_id, NeuralNetwork NN2, long rounds_limit):
+NewDataTypes::Msg2Judge::Msg2Judge(int NN1_id, NeuralNetwork NN1,int NN2_id, NeuralNetwork NN2, const int rounds_limit):
         NN1_id(NN1_id), NN1(std::move(NN1)),
         NN2_id(NN2_id), NN2(std::move(NN2)),
         rounds_limit((rounds_limit)) {};
