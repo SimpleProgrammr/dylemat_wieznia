@@ -10,11 +10,12 @@
 #include <iostream>
 #include <string>
 #include <asm-generic/errno-base.h>
+#include <sys/wait.h>
 
 
 void SignalHandlers::setup(const int signal, void handler(int)) {
 
-    struct sigaction sa;
+    struct sigaction sa{};
     sa.sa_handler = handler;
     sigemptyset(&sa.sa_mask);
     sa.sa_flags = 0;
@@ -29,7 +30,8 @@ void SignalHandlers::setup(const int signal, void handler(int)) {
 
 }
 
-void sigquit_handler(int s) {
-    std::cerr << "File \'./config/payout_table.txt\' could not be open";
+void sigquit_handler(const int s) {
+    std::cerr << "Got a sigquit. See ya...";
     exit(s);
 }
+
