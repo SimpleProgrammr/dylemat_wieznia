@@ -1,6 +1,3 @@
-//
-// Created by Elmo on 24/11/2026.
-//
 
 #pragma once
 #include <list>
@@ -13,16 +10,15 @@
 #include <mqueue.h>
 #include <sys/mman.h>
 #include <string>
-#include <unistd.h>
-#include <fcntl.h>
 #include <sys/stat.h>
+#include <vector>
 
 class Intercoms {
 
     std::map<sem_t *, const char*> semaphores; // < address, name >
     std::map<void *, std::tuple<const char*,int, long>> shared_memory; // < address, < name , fd , size > >
     std::map<mqd_t, const char * > message_queues; // < address, name >
-    std::vector<std::pair<int,int>> pipes; // < <read fd, write fd> >
+    std::vector<std::pair<int,int>> pipes;
 
 
     public:
@@ -46,33 +42,55 @@ class Intercoms {
             mq_unlink(name);
         }
 
-        for ( auto [rd, wr]: pipes) {
-            close(rd);
-            close(wr);
+        for (auto [p1, p2] : pipes) {
+            close(p1);
+            close(p2);
         }
+
+
     };
 
 
 
-    sem_t *open_sem(const char *name, const int value = 0, const int opening_flag = O_CREAT | O_RDWR, const int perm = 600) {
-        bool t = false;
-    sem_opening:
-        sem_t *sem = sem_open(name, opening_flag, perm, value);
+    [[nodiscard]] sem_t* open_sem(std::string name_str, const unsigned int value, const int flags = O_CREAT, const mode_t perm = 0600) {
+        if (name_str.empty()) {
+            Generators gen{};
+            for (int i = 0; i < 10; i++) {
+                name_str += static_cast<char>(gen.get_rand_int(65,90) + 32*gen.get_rand_int(0,1));
+            }
+        }
+        const char * name = name_str.c_str();
 
-        if (sem == nullptr){
+        auto sem = SEM_FAILED;
 
-            if (!t) {
-                sem_unlink(name);
-                t = true;
-                goto sem_opening;
+        do {
+            if (flags & O_CREAT) {
+                // value i perm sa czytane przez sem_open tylko przy O_CREAT
+                sem = sem_open(name, flags, perm, value);
+            } else {
+                sem = sem_open(name, flags);
+            }
+        } while (sem == SEM_FAILED && errno == EINTR);  // ponow, gdy przerwal sygnal
+
+        if (sem == SEM_FAILED) {
+            const int err = errno;  // zapisz, zanim fprintf je nadpisze
+
+            if (err == ENOENT) {
+                std::fprintf(stderr, "open_sem('%s'): semafor nie istnieje (lub zla nazwa)\n", name);
+            } else if (err == EACCES) {
+                std::fprintf(stderr, "open_sem('%s'): brak uprawnien\n", name);
+            } else if (err == EEXIST) {
+                std::fprintf(stderr, "open_sem('%s'): semafor juz istnieje (O_EXCL)\n", name);
+            } else {
+                std::fprintf(stderr, "open_sem('%s'): errno=%d\n", name, err);
+                perror("sem_open");
             }
 
-            const std::string err = std::string("Unable to create semaphore ( name: ") + name  + " )";
-            perror("sem_open");
-            exit(1);
+            exit(errno);
         }
 
         semaphores.emplace(sem, name);
+
         return sem;
     }
 
@@ -86,14 +104,14 @@ class Intercoms {
 
 
 
-    void* open_shm(const char *name, const unsigned long size , const int opening_flag = O_CREAT | O_RDWR, const int perm = 600) {
+    [[nodiscard]] void* open_shm(const char *name, const unsigned long size , const int opening_flag = O_CREAT | O_RDWR, const int perm = 0600) {
         bool t = false;
     shm_opening:
         const auto shm = shm_open(name, opening_flag, perm);
 
         if (shm == -1) {
-
-            if (!t) {
+            int er = errno;
+            if (!t && er == EEXIST && !(opening_flag & O_RDONLY)) {
                 shm_unlink(name);
                 t = true;
                 goto shm_opening;
@@ -101,17 +119,18 @@ class Intercoms {
 
             const std::string err = std::string("Unable to create shared memory ( name: ") + name  + " )";
 
-            perror("shm");
+            perror("shm_open");
             std::cerr << err << std::endl;
             exit(errno);
         }
 
-        if (ftruncate(shm, static_cast<__off_t>(size)) == -1) {
-            perror("ftruncate");
-            exit(1);
-        };
+        if (opening_flag & O_CREAT) {
+            if (ftruncate(shm, static_cast<off_t>(size)) == -1)
+            { perror("ftruncate"); exit(1); }
+        }
 
-        auto shm_ptr = mmap(nullptr, size,PROT_READ | PROT_WRITE, MAP_SHARED, shm, 0);
+        int prot = (opening_flag & O_ACCMODE) == O_RDONLY ? PROT_READ : (PROT_READ | PROT_WRITE);
+        auto shm_ptr = mmap(nullptr, size,prot, MAP_SHARED, shm, 0);
 
         if (shm_ptr == MAP_FAILED) {
             const std::string err = std::string("Unable to map shared memory ( name: ") + name  + " )";
@@ -141,7 +160,7 @@ class Intercoms {
 
 
 
-    mqd_t open_mq(const char * name, mq_attr &attributes, const int opening_flags = O_CREAT | O_RDWR, const int perm = 0600) {
+    [[nodiscard]] mqd_t open_mq(const char * name, mq_attr &attributes, const int opening_flags = O_CREAT | O_RDWR, const int perm = 0600) {
 
         bool t =false;
     mq_opening:
@@ -166,7 +185,7 @@ class Intercoms {
         return mq;
     }
 
-    void close_mq (const mqd_t mq) {
+    [[nodiscard]] void close_mq (const mqd_t mq) {
         const auto name = message_queues[mq];
         mq_close(mq);
         mq_unlink(name);
@@ -183,7 +202,6 @@ class Intercoms {
             perror("pipe");
             exit(errno);
         }
-        pipes.emplace_back(pipe_fd[0], pipe_fd[1]);
         return {pipe_fd[0], pipe_fd[1]};
     }
 };
