@@ -169,14 +169,15 @@ static void generate_random_NNs(vector<NewDataTypes::NeuralNetwork> &NN_collecti
 
 static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_collection, const int NN_in_run) {
     //Setting simultaneous processes limit
-    const auto proc_limiter = IC.open_sem("proces-count-limiter", stoi(RUN_PROPERTIES["max-parallel-games"]) );
+    const auto proc_limiter = IC.open_sem("process-count-limiter", stoi(RUN_PROPERTIES["max-parallel-games"]) );
 
     // Errors counters for limited retries
     int error_counter = 0;
     int failed_games_counter = 0;
 
     // Processes staring
-    for (int i = 0; i < NN_in_run*NN_in_run ; i++) {
+    int counter = 0;
+    for (int i = 0; i < NN_in_run*(NN_in_run+1)/2 ; i++) {
         // Taking dead processes exit codes along keeping limit
         if (sem_trywait(proc_limiter) == -1) {
             int res = 0;
@@ -193,12 +194,12 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
         // Judges process launching
         if (const auto f= fork(); f == 0) {
             // TODO: Testing for now
-            judge::run(JUDGES_LINE, SHM_SCOREBOARD_ARR, SB_SEM, NN_in_run);
+            judge::run(JUDGES_LINE, SHM_SCOREBOARD_ARR, SB_SEM, NN_in_run, PAYOUT_TABLE);
         }
         else if (f == -1){
             // Fork() error handling
             perror("fork");
-            cerr << "Unable to create child process"<<endl;
+            cerr << "Unable to create child process" << endl;
             i--;
             error_counter++;
             if (error_counter > 3) {
@@ -210,9 +211,10 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
         else {
             // Taking back error count if it runs smoothly again
             error_counter -= ( error_counter > 0);
+            counter ++;
         }
     }
-    cout << "Judges dispatched. There is " << NN_in_run*NN_in_run << " of them\n";
+    cout << "Judges dispatched. There is " << counter << " of them\n";
 
     // Awaiting all sub processes to end
     for (int i = 0; i < stoi(RUN_PROPERTIES["max-parallel-games"]) ; i++) {
@@ -236,6 +238,8 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
                 if (SHM_SCOREBOARD_ARR[NN_in_run*i+j] == -1) {
                     list_to_rerun.emplace_back(i,j);
                 }
+                if (i == j)
+                    break;
             }
         }
         if (failed_games_counter < list_to_rerun.size()) {
@@ -267,7 +271,7 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
 
             // Forking processes outside main thread ( for speed )
             if (const auto f = fork(); f == 0) {
-                judge::run(JUDGES_LINE, SHM_SCOREBOARD_ARR, SB_SEM, NN_in_run);
+                judge::run(JUDGES_LINE, SHM_SCOREBOARD_ARR, SB_SEM, NN_in_run, PAYOUT_TABLE);
             }
             else if (f==-1) {
                 perror("fork");
@@ -372,6 +376,9 @@ int main() {
                 nn.apply_offsets(in2hidd_offsets, hidd2out_offsets);
             }
 
+            for (int i = 0; i < SCOREBOARD.width*SCOREBOARD.height; ++i) {
+                SHM_SCOREBOARD_ARR[i]=-1;
+            }
 
         }
 
@@ -381,6 +388,9 @@ int main() {
                 auto msg = NewDataTypes::Msg2Judge(i, NN_collection[i],j,NN_collection[j], ROUNDS);
 
                 mq_send(JUDGES_LINE, reinterpret_cast<const char *>(&msg),sizeof(msg),1);
+
+                if ( i == j)
+                    break;
             }
         }
 
