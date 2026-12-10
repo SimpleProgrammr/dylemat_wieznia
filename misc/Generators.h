@@ -46,15 +46,14 @@ public:
 
     template<typename T>
     T get_rand_real(T min, T max) {
-        static std::uniform_real_distribution<T> rand(min, max);
+        std::uniform_real_distribution<T> rand(min, max);
 
         return rand(GEN);
     }
 
     template<typename T>
     T get_rand_int(T min, T max) {
-        static std::uniform_int_distribution<T> rand(min, max);
-
+        std::uniform_int_distribution<T> rand(min, max);
         return rand(GEN);
     }
 };
