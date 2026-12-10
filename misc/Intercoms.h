@@ -13,12 +13,16 @@
 #include <mqueue.h>
 #include <sys/mman.h>
 #include <string>
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 
 class Intercoms {
 
     std::map<sem_t *, const char*> semaphores; // < address, name >
     std::map<void *, std::tuple<const char*,int, long>> shared_memory; // < address, < name , fd , size > >
     std::map<mqd_t, const char * > message_queues; // < address, name >
+    std::vector<std::pair<int,int>> pipes; // < <read fd, write fd> >
 
 
     public:
@@ -40,6 +44,11 @@ class Intercoms {
         for (auto [mq, name] : message_queues) {
             mq_close(mq);
             mq_unlink(name);
+        }
+
+        for ( auto [rd, wr]: pipes) {
+            close(rd);
+            close(wr);
         }
     };
 
@@ -164,5 +173,17 @@ class Intercoms {
 
         message_queues.erase(mq);
 
+    }
+
+
+    std::pair<int,int> open_pipe(const int perm = 0600) {
+        int pipe_fd[2];
+        if (pipe(pipe_fd) == -1) {
+            std::cerr << "Unable to open pipe\n";
+            perror("pipe");
+            exit(errno);
+        }
+        pipes.emplace_back(pipe_fd[0], pipe_fd[1]);
+        return {pipe_fd[0], pipe_fd[1]};
     }
 };
