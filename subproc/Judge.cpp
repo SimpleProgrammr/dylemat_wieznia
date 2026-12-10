@@ -6,6 +6,7 @@
 #include <mqueue.h>
 
 #include "../misc/NewDataTypes.h"
+#include "../misc/Generators.h"
 
 using namespace std;
 
@@ -16,9 +17,10 @@ namespace judge {
         uint msg_priority;
         mq_receive(judges_line, reinterpret_cast<char *>(&msg),sizeof(msg),&msg_priority);
 
+        Generators gen{};
 
         sem_wait(sb_sem);
-        scoreboard_ptr[msg.NN1_id * NN_in_run + msg.NN2_id] = msg.NN1_id + msg.NN2_id + msg.rounds_limit;
+        scoreboard_ptr[msg.NN1_id * NN_in_run + msg.NN2_id] = gen.get_rand_int(0, 100) ;
         sem_post(sb_sem);
 
 
