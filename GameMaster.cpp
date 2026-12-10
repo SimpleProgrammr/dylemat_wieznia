@@ -53,9 +53,9 @@ static void read_payout_table() {
     std::ifstream file("./config/payout_table.txt");
     int l = 0;
     if (!file.is_open()) {
+        cerr << "Error opening file ./config/payout_table.txt \n"
+            << "Using default payout table.\n";
         raise(SIGQUIT);
-        cerr << "Error opening file ./config/payout_table.txt \n";
-        cerr << "Using default payout table.\n";
     }
     else {
         string line;
@@ -222,7 +222,6 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
         wait(&res);
         if (res != 0 )
             failed_games_counter++;
-        int val = sem_getvalue(proc_limiter, &val);
         sem_post(proc_limiter);
 
     }
