@@ -4,23 +4,135 @@
 
 #include <semaphore.h>
 #include <mqueue.h>
+#include <sys/wait.h>
 
 #include "../misc/NewDataTypes.h"
 #include "../misc/Generators.h"
+#include "../misc/Intercoms.h"
+#include "./Prisoner.cpp"
+#include "../misc/NewDataTypes.h"
 
 using namespace std;
 
+template<typename T>
+std::pair<T,T> operator+( std::pair<T,T> L, std::pair<T,T> R) {
+
+
+    return {L.first + R.first, L.second + R.second};
+}
+
 namespace judge {
-    static void run(const mqd_t judges_line, long *scoreboard_ptr, sem_t* sb_sem, const int NN_in_run) {
+
+    /* < PID, pipe_in, pipe_out >
+     *
+     * pipe_in
+     * judge -> | snd_in ------- rcv_in | -> prisoner
+     *
+     * pipe_out
+     * judge <- | rcv_out ----- snd_out | <- prisoner
+    */
+    static tuple<int, int, int> launch_prisoner(Intercoms &ic, NewDataTypes::NeuralNetwork &NN) {
+        // Prisoner start
+        auto [ snd_in, rcv_in ] = ic.open_pipe();
+        auto [ snd_out, rcv_out ] = ic.open_pipe();
+
+        const auto pid = fork();
+        switch ( pid) {
+            case 0:
+                close(snd_in);
+                prisoner::run(NN, rcv_in, snd_out );
+                break;
+            case -1:
+                // Fork() error handling
+                perror("fork");
+                cerr << "Unable to create prisoners process" << endl;
+                kill(0, SIGTERM);
+                exit(errno);
+            default:
+                close(rcv_in);
+                close(snd_out);
+                break;
+        }
+
+        return {pid, snd_in, rcv_out};
+    }
+
+    static void run(const mqd_t judges_line, long *scoreboard_ptr, sem_t* sb_sem, const int NN_in_run, std::pair<int,int>* payouts ) {
 
         NewDataTypes::Msg2Judge msg{};
         uint msg_priority;
         mq_receive(judges_line, reinterpret_cast<char *>(&msg),sizeof(msg),&msg_priority);
 
         Generators gen{};
+        Intercoms ic{};
+
+        // Prisoners - start
+        auto [p1_pid, p1_snd, p1_out] = launch_prisoner(ic,msg.NN1);
+        int p1_status = 0;
+
+        auto [p2_pid, p2_snd, p2_out] = launch_prisoner(ic,msg.NN2);
+        int p2_status = 0;
+
+
+        pair<int,int> last_round_result = {0,0};
+        pair<int,int> scores = {0,0};
+        pair<bool,bool> responses = {false,false};
+
+        int rounds_to_go = msg.rounds_limit;
+        while (
+            waitpid(p1_pid, &p1_status, WNOHANG) == 0 &&
+            waitpid(p2_pid, &p2_status, WNOHANG) == 0 &&
+            rounds_to_go > 0
+            ) {
+
+            write(p1_snd, &last_round_result.first, sizeof(int));
+            write(p2_snd, &last_round_result.second, sizeof(int));
+
+            read(p1_snd, &responses.first, sizeof(bool));
+            read(p2_snd, &responses.second, sizeof(bool));
+
+            // 0 - defect
+            // 1 - cooperate
+            if (responses == pair<bool,bool>{0,0}) {
+                last_round_result = payouts[2];
+            }
+            else if (responses == pair<bool,bool>{0,1}) {
+                last_round_result = payouts[1];
+            }
+            else if (responses == pair<bool,bool>{1,0}) {
+                last_round_result.first = payouts[1].second;
+                last_round_result.second = payouts[1].first;
+            }else if (responses == pair<bool,bool>{1,1}) {
+                last_round_result = payouts[0];
+            }
+            scores = scores + last_round_result;
+
+
+            rounds_to_go--;
+        }
+        if (p1_status ==-1 || p2_status == -1) {
+            cerr << "Process " << p1_pid << " or " << p2_pid << " encountered an error. This game is canceled and is going to be retried";
+            exit(-1);
+        }
+        if (rounds_to_go <= 0) {
+            kill(p1_pid, SIGTERM);
+            kill(p2_pid, SIGTERM);
+            int res = 0;
+            while(wait(&res)>0) {
+                if (res != 0) {
+                    cerr << "Something wrong I can feel it..." << endl;
+                }
+            }
+        }
+
 
         sem_wait(sb_sem);
-        scoreboard_ptr[msg.NN1_id * NN_in_run + msg.NN2_id] = gen.get_rand_int(0, 100) ;
+
+        cout << "< " << msg.NN1_id << " , " << msg.NN2_id << " >" << endl;
+        scoreboard_ptr[msg.NN1_id * NN_in_run + msg.NN2_id] = 1  ;
+        if (msg.NN1_id != msg.NN2_id)
+            scoreboard_ptr[msg.NN2_id * NN_in_run + msg.NN1_id] = 1 ;
+
         sem_post(sb_sem);
 
 
