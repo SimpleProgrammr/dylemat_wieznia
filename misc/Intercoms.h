@@ -94,6 +94,14 @@ class Intercoms {
         return sem;
     }
 
+    sem_t * get_sem(const char * name) const {
+        for (const auto semaphore : semaphores) {
+            if (semaphore.second == name)
+                return semaphore.first;
+        }
+        return nullptr;
+    }
+
     void close_sem(sem_t *sem) {
 
         sem_close(sem);
