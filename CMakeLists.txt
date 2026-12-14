@@ -12,8 +12,6 @@ add_executable(dylemat_wieznia GameMaster.cpp
         misc/NewDataTypes.h
         misc/Array2D.h
         misc/Intercoms.h
-        misc/SignalHandlers.cpp
-        misc/SignalHandlers.h
 
         opensource-lib/cpp-properties/Properties.h
         opensource-lib/cpp-properties/Properties.cpp
@@ -23,7 +21,8 @@ add_executable(dylemat_wieznia GameMaster.cpp
         opensource-lib/cpp-properties/PropertiesUtils.h
         opensource-lib/cpp-properties/PropertiesUtils.cpp
         opensource-lib/cpp-properties/PropertyNotFoundException.h
-        subproc/Judge.cpp
-        subproc/Prisoner.cpp
+
+        subproc/Judge.h
+        subproc/Prisoner.h
 
 )

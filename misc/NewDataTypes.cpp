@@ -1,11 +1,9 @@
 //
 // Created by Elmo on 23/11/2026.
 //
-
 #include <utility>
 
-#include "./NewDataTypes.h"
-
+#include "NewDataTypes.h"
 #include "Generators.h"
 
 NewDataTypes::Weights::Weights(int h , int w) : width(w), height(h) {
@@ -33,14 +31,14 @@ NewDataTypes::NeuralNetwork::NeuralNetwork(const int input_nodes_count, const in
     hidden2out_weights(hidden_nodes_count,1),
     output(false) {
     this->input_nodes_count = input_nodes_count;
-    this->input_nodes = std::vector<int>(this->input_nodes_count);
+    this->input_nodes = std::vector<double>(this->input_nodes_count);
 
 
     this->hidden_nodes_count = hidden_nodes_count;
-    this->hidden_nodes = std::vector<int>(this->hidden_nodes_count);
+    this->hidden_nodes = std::vector<double>(this->hidden_nodes_count);
 }
 
-void NewDataTypes::NeuralNetwork::gen_all_weights(double min, double max) {
+void NewDataTypes::NeuralNetwork::gen_all_weights(const double min, const double max) {
     this->in2hidden_weights = NewDataTypes::Weights(this->input_nodes_count,this->hidden_nodes_count);
     this->in2hidden_weights.set_random_weights(min, max);
 

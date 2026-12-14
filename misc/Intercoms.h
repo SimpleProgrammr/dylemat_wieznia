@@ -193,7 +193,7 @@ class Intercoms {
         return mq;
     }
 
-    [[nodiscard]] void close_mq (const mqd_t mq) {
+    void close_mq (const mqd_t mq) {
         const auto name = message_queues[mq];
         mq_close(mq);
         mq_unlink(name);

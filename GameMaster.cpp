@@ -9,17 +9,37 @@
 #include <thread>
 #include <sys/wait.h>
 
+#include "opensource-lib/cpp-properties/PropertiesParser.h"
 #include "misc/Array2D.h"
 #include "misc/Generators.h"
 #include "misc/Intercoms.h"
-#include "misc/SignalHandlers.h"
-#include "opensource-lib/cpp-properties/PropertiesParser.h"
-#include "subproc/Judge.cpp"
+#include "subproc/Judge.h"
+
+void SignalsSetup(const int signal, void handler(int)) {
+
+    struct sigaction sa{};
+    sa.sa_handler = handler;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
+
+    if (sigaction(signal, &sa, nullptr) == -1) {
+        if (errno != EINVAL) {
+            perror(("Sigaction for " + std::to_string(signal) + " failed").c_str());
+            exit(SIGABRT);
+        }
+    }
+
+}
+
+void sigquit_handler(const int s) {
+    std::cerr << "Got a sigquit. See ya...";
+    exit(s);
+}
 
 using namespace std;
 
 // Run env variables
-static pmr::map<string, string> RUN_PROPERTIES= {
+static std::map<string, string> RUN_PROPERTIES= {
     // Run properties
         {"prisoners-per-generation","100"},
         {"rounds-limit","200"},
@@ -113,7 +133,7 @@ static void read_properties_file() {
 }
 
 static void set_errors_handlers() {
-    SignalHandlers::setup(SIGQUIT, sigquit_handler);
+    SignalsSetup(SIGQUIT, sigquit_handler);
 }
 
 static void prepare_ipc() {
