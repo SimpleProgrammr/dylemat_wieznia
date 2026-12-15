@@ -14,27 +14,25 @@
 #include <vector>
 
 class Intercoms {
-
-    std::map<sem_t *, const char*> semaphores; // < address, name >
-    std::map<void *, std::tuple<const char*,int, long>> shared_memory; // < address, < name , fd , size > >
+    std::map<sem_t *, std::string> semaphores; // < address, name >
+    std::map<void *, std::tuple<std::string,int, long>> shared_memory; // < address, < name , fd , size > >
     std::map<mqd_t, const char * > message_queues; // < address, name >
-    std::vector<std::pair<int,int>> pipes;
 
 
-    public:
+public:
     Intercoms() :semaphores(), message_queues() {};
 
     ~Intercoms() {
-        for (auto [ptr, name] : semaphores) {
+        for (const auto& [ptr, name] : semaphores) {
             sem_close(ptr);
-            sem_unlink(name);
+            sem_unlink(name.c_str());
         }
 
-        for (auto [ptr, comb] : shared_memory) {
+        for (const auto& [ptr, comb] : shared_memory) {
             auto [name, fd, size] = comb;
             munmap(ptr,size);
             close(fd);
-            shm_unlink(name);
+            shm_unlink(name.c_str());
         }
 
         for (auto [mq, name] : message_queues) {
@@ -42,24 +40,13 @@ class Intercoms {
             mq_unlink(name);
         }
 
-        for (auto [p1, p2] : pipes) {
-            close(p1);
-            close(p2);
-        }
-
 
     };
 
 
 
-    [[nodiscard]] sem_t* open_sem(std::string name_str, const unsigned int value, const int flags = O_CREAT, const mode_t perm = 0600) {
-        if (name_str.empty()) {
-            Generators gen{};
-            for (int i = 0; i < 10; i++) {
-                name_str += static_cast<char>(gen.get_rand_int(65,90) + 32*gen.get_rand_int(0,1));
-            }
-        }
-        const char * name = name_str.c_str();
+    [[nodiscard]] sem_t* open_sem(const char * name, const unsigned int value, const int flags = O_CREAT, const mode_t perm = 0600) {
+
 
         auto sem = SEM_FAILED;
 
@@ -95,7 +82,7 @@ class Intercoms {
     }
 
     sem_t * get_sem(const char * name) const {
-        for (const auto semaphore : semaphores) {
+        for (const auto& semaphore : semaphores) {
             if (semaphore.second == name)
                 return semaphore.first;
         }
@@ -105,7 +92,7 @@ class Intercoms {
     void close_sem(sem_t *sem) {
 
         sem_close(sem);
-        sem_unlink(semaphores[sem]);
+        sem_unlink(semaphores[sem].c_str());
 
         semaphores.erase(sem);
     }
@@ -114,8 +101,8 @@ class Intercoms {
 
     [[nodiscard]] void* open_shm(const char *name, const unsigned long size , const int opening_flag = O_CREAT | O_RDWR, const int perm = 0600) {
         bool t = false;
-    shm_opening:
-        const auto shm = shm_open(name, opening_flag, perm);
+        shm_opening:
+            const auto shm = shm_open(name, opening_flag, perm);
 
         if (shm == -1) {
             int er = errno;
@@ -132,9 +119,8 @@ class Intercoms {
             exit(errno);
         }
 
-        if (opening_flag & O_CREAT) {
-            if (ftruncate(shm, static_cast<off_t>(size)) == -1)
-            { perror("ftruncate"); exit(1); }
+        if (opening_flag & O_CREAT && ftruncate(shm, static_cast<off_t>( size )) == -1) {
+            perror("ftruncate"); exit(errno);
         }
 
         int prot = (opening_flag & O_ACCMODE) == O_RDONLY ? PROT_READ : (PROT_READ | PROT_WRITE);
@@ -160,9 +146,11 @@ class Intercoms {
         auto [name, fd, size] = shared_memory[shm_ptr];
         shared_memory.erase(shm_ptr);
 
-        munmap(shm_ptr,size);
-        close(fd);
-        shm_unlink(name);
+        if (munmap(shm_ptr, size) == -1)
+            perror("munmap");
+        if (close(fd) == -1)
+            perror("close");
+        shm_unlink(name.c_str());
 
     }
 
@@ -171,8 +159,8 @@ class Intercoms {
     [[nodiscard]] mqd_t open_mq(const char * name, mq_attr &attributes, const int opening_flags = O_CREAT | O_RDWR, const int perm = 0600) {
 
         bool t =false;
-    mq_opening:
-        const auto mq = mq_open(name, opening_flags, perm, &attributes);
+        mq_opening:
+            const auto mq = mq_open(name, opening_flags, perm, &attributes);
         if (mq == -1) {
 
             if (!t) {
@@ -200,17 +188,5 @@ class Intercoms {
 
         message_queues.erase(mq);
 
-    }
-
-
-    std::pair<int,int> open_pipe(const int perm = 0600) {
-        int pipe_fd[2];
-        if (pipe(pipe_fd) == -1) {
-            std::cerr << "Unable to open pipe\n";
-            perror("pipe");
-            exit(errno);
-        }
-        pipes.emplace_back(pipe_fd[0], pipe_fd[1]);
-        return {pipe_fd[0], pipe_fd[1]};
     }
 };

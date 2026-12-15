@@ -1,5 +1,6 @@
 #pragma once
 #include <memory>
+#include <semaphore.h>
 
 #include "./Array2D.h"
 
@@ -63,6 +64,12 @@ class NewDataTypes {
         int rounds_limit );
 
         [[nodiscard]] std::string to_string() const;
+    };
+
+    struct PrisonerBundle {
+        NeuralNetwork &NN;
+        sem_t * in_use_sem;
+        int* board;
     };
 };
 

@@ -6,6 +6,7 @@
 #include <semaphore.h>
 
 #include "../misc/NewDataTypes.h"
+#include "../misc/NewDataTypes.h"
 
 namespace prisoner {
     inline void SignalSetup(const int signal, void handler(int)) {
@@ -16,11 +17,12 @@ namespace prisoner {
         sa.sa_flags = 0;
 
         if (sigaction(signal, &sa, nullptr) == -1) {
-            if (errno != EINVAL) {
+            //if (errno != EINVAL) {
                 perror(("Sigaction for " + std::to_string(signal) + " failed").c_str());
                 exit(SIGABRT);
-            }
+            //}
         }
+       std::cerr << "Signal " << std::to_string(signal) << " actioned\n";
     }
 
     inline bool play = true;
@@ -29,14 +31,18 @@ namespace prisoner {
         play = false;
     }
 
-    static void run(NewDataTypes::NeuralNetwork &NN,
-                    const int in_pipe,
-                    const int out_pipe) {
-
+    static void run(const NewDataTypes::PrisonerBundle &pb) {
         SignalSetup( SIGTERM, sigterm_handler );
 
         while (play) {
 
+            sem_wait(pb.in_use_sem);
+            //TODO: Math
+
+            pb.board[0]=0;
+            pb.board[1]=0;
+            sem_post(pb.in_use_sem);
+            /*
             // Shifting input nodes values
             //for (unsigned long i = NN.input_nodes.size()-1; i > 0; i--) {
             //    NN.input_nodes[i+1] = NN.input_nodes[i];
@@ -47,11 +53,11 @@ namespace prisoner {
             if (c == '\0') {
                 close(in_pipe);
                 close(out_pipe);
-                std::cerr << "Broken pipe\n";
+                std::cerr << "Broken pipe: " <<getpid()<<"\n";
                 break;
             }
             std::cout << "KID " << getpid() << " RCV: "<< c << std::endl;
-            /*
+
             // Calculating hidden nodes
             for (int i = 0; i < NN.hidden_nodes_count; i++) {
                 NN.hidden_nodes[i] =0;
@@ -74,7 +80,7 @@ namespace prisoner {
             NN.output = (std::tanh(out_val) > 0);
 
             // Sending response
-            */
+
             NN.output = false;
             std::cout << "KID " << getpid() << " SEND" << std::endl;
             write(out_pipe,&NN.output,sizeof(bool));
@@ -84,6 +90,8 @@ namespace prisoner {
 
         close(in_pipe);
         close(out_pipe);
-        exit(0);
+        */
+            return;
+        }
     }
 }

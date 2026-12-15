@@ -189,7 +189,8 @@ static void generate_random_NNs(vector<NewDataTypes::NeuralNetwork> &NN_collecti
 
 static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_collection, const int NN_in_run) {
     //Setting simultaneous processes limit
-    const auto proc_limiter = IC.open_sem("process-count-limiter", stoi(RUN_PROPERTIES["max-parallel-games"]) );
+    const int proc_limit = stoi(RUN_PROPERTIES["max-parallel-games"]);
+    const auto proc_limiter = IC.open_sem("process-count-limiter", proc_limit );
 
     // Errors counters for limited retries
     int error_counter = 0;
@@ -213,8 +214,8 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
 
         // Judges process launching
         if (const auto f= fork(); f == 0) {
-            // TODO: Testing for now
             judge::run(JUDGES_LINE, SHM_SCOREBOARD_ARR, SB_SEM, NN_in_run, PAYOUT_TABLE);
+            exit(0);
         }
         else if (f == -1){
             // Fork() error handling
@@ -291,6 +292,7 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
             // Forking processes outside main thread ( for speed )
             if (const auto f = fork(); f == 0) {
                 judge::run(JUDGES_LINE, SHM_SCOREBOARD_ARR, SB_SEM, NN_in_run, PAYOUT_TABLE);
+                exit(0);
             }
             else if (f==-1) {
                 perror("fork");
@@ -318,6 +320,7 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
 }
 
 int main() {
+
     set_errors_handlers();
 
     read_properties_file();
@@ -335,9 +338,6 @@ int main() {
     int curr_gen = 0;
 
     while (curr_gen < GENERATIONS_LIMIT) {
-        // Judges process launcher
-        thread thr(judges_dispatcher,NN_collection, NN_in_run);
-
         if (curr_gen == 0)
             // Start simulation
             generate_random_NNs(NN_collection, NN_in_run);
@@ -399,15 +399,24 @@ int main() {
                 SHM_SCOREBOARD_ARR[i]=-1;
             }
 
+
         }
+        // Judges process launched
+        thread thr(judges_dispatcher,NN_collection, NN_in_run);
 
         // Sending all possible combinations via Message Queue
         for (int i = 0; i < NN_collection.size(); ++i) {
             for (int j = 0; j < NN_collection.size(); ++j) {
                 auto msg = NewDataTypes::Msg2Judge(i, NN_collection[i],j,NN_collection[j], ROUNDS);
 
-                mq_send(JUDGES_LINE, reinterpret_cast<const char *>(&msg),sizeof(msg),1);
-
+                int r = mq_send(JUDGES_LINE, reinterpret_cast<const char *>(&msg),sizeof(msg),1);
+                if (r == -1) {
+                    perror("mq_send");
+                }
+                cout << "Msg sent with code: " << r <<endl;
+                mq_attr attr{};
+                mq_getattr(JUDGES_LINE, &attr);
+                cout << "Msgs in queue: " << attr.mq_curmsgs << endl;
                 if ( i == j)
                     break;
             }
