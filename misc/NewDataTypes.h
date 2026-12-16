@@ -69,6 +69,7 @@ class NewDataTypes {
     struct PrisonerBundle {
         NeuralNetwork &NN;
         sem_t * in_use_sem;
+        sem_t * game_sem;
         int* board;
     };
 };

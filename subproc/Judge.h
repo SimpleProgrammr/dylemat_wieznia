@@ -64,21 +64,22 @@ namespace judge {
         Generators gen{};
         Intercoms ic{};
 
+        auto game_run_sem = ic.open_sem(("game-sem-"+gen.get_rand_string(6)).c_str(),1);
+
         // Prisoners - start
         string p1_name = gen.get_rand_string(6);
         auto p1_bundle = NewDataTypes::PrisonerBundle{.NN = msg.NN1};
         p1_bundle.in_use_sem = ic.open_sem(p1_name.c_str(), 1);
+
+        p1_bundle.game_sem = game_run_sem;
         p1_bundle.board = static_cast<int *>(ic.open_shm(p1_name.c_str(), sizeof(int)*2));
-
-
         const auto p1_pid = launch_prisoner(p1_bundle);
         int p1_status =0;
 
         string p2_name = gen.get_rand_string(6);
         auto p2_bundle = NewDataTypes::PrisonerBundle{.NN = msg.NN1};
-        p2_bundle.in_use_sem = ic.open_sem(p2_name.c_str(), 1);
+        p2_bundle.in_use_sem = ic.open_sem(p2_name.c_str(), 12;
         p2_bundle.board = static_cast<int *>(ic.open_shm(p2_name.c_str(), sizeof(int)*2));
-
         const auto p2_pid= launch_prisoner(p2_bundle);
         int p2_status =0;
 
@@ -95,6 +96,7 @@ namespace judge {
             waitpid(p2_pid, &p2_status, WNOHANG) == 0 &&
             rounds_to_go > 0
             ) {
+            cout.flush();
             // Starting a round
 
             sem_wait(p1_bundle.in_use_sem);
@@ -160,11 +162,9 @@ namespace judge {
             cerr << "Process " << p1_pid << " or " << p2_pid << " encountered an error. This game is canceled and is going to be retried";
             exit(-1);
         }
-        kill(p1_pid, SIGTERM);
-        kill(p2_pid, SIGTERM);
-
-
-
+        //kill(p1_pid, SIGTERM);
+        //kill(p2_pid, SIGTERM);
+        sem_wait(game_run_sem);
         int res = 0;
         while(wait(&res)>0) {
             if (res != 0) {

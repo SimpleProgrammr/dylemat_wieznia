@@ -32,9 +32,10 @@ namespace prisoner {
     }
 
     static void run(const NewDataTypes::PrisonerBundle &pb) {
-        SignalSetup( SIGTERM, sigterm_handler );
+        //SignalSetup( SIGTERM, sigterm_handler );
 
-        while (play) {
+        int game_sem_val = 0;
+        while (sem_getvalue(pb.game_sem, &game_sem_val) != -1 && game_sem_val != 0) {
 
             sem_wait(pb.in_use_sem);
             //TODO: Math
