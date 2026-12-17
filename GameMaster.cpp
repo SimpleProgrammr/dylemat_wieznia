@@ -15,27 +15,6 @@
 #include "misc/Intercoms.h"
 #include "subproc/Judge.h"
 
-void SignalsSetup(const int signal, void handler(int)) {
-
-    struct sigaction sa{};
-    sa.sa_handler = handler;
-    sigemptyset(&sa.sa_mask);
-    sa.sa_flags = 0;
-
-    if (sigaction(signal, &sa, nullptr) == -1) {
-        if (errno != EINVAL) {
-            perror(("Sigaction for " + std::to_string(signal) + " failed").c_str());
-            exit(SIGABRT);
-        }
-    }
-
-}
-
-void sigquit_handler(const int s) {
-    std::cerr << "Got a sigquit. See ya...";
-    exit(s);
-}
-
 using namespace std;
 
 // Run env variables
@@ -62,6 +41,9 @@ static Intercoms IC{};
 static Generators RDGEN{};
 static int ROUNDS;
 static int GENERATIONS_LIMIT;
+static int INPUT_NODES;
+static int HIDDEN_NODES;
+
 // Scoreboard
     static Array2D<long> SCOREBOARD;
     static long * SHM_SCOREBOARD_ARR;
@@ -132,10 +114,6 @@ static void read_properties_file() {
     cout << "Loading completed\n";
 }
 
-static void set_errors_handlers() {
-    SignalsSetup(SIGQUIT, sigquit_handler);
-}
-
 static void prepare_ipc() {
     // Setting scoreboard
     SCOREBOARD = Array2D<long int>(stoi(RUN_PROPERTIES["prisoners-per-generation"]));
@@ -168,23 +146,9 @@ static void set_limits() {
 
     ROUNDS = RDGEN.get_rand_int(rounds_min, rounds_max);
 
-}
+    INPUT_NODES = stoi(RUN_PROPERTIES["input-nodes"]);
+    HIDDEN_NODES = stoi(RUN_PROPERTIES["hidden-nodes"]);
 
-static void generate_random_NNs(vector<NewDataTypes::NeuralNetwork> &NN_collection, const int NN_in_run) {
-    // Creating weights for NNs
-    for (int i = 0; i < NN_in_run; i++ ) {
-        auto NN = NewDataTypes::NeuralNetwork(
-            stoi(RUN_PROPERTIES["input-nodes"]),
-            stoi(RUN_PROPERTIES["hidden-nodes"])
-        );
-
-        NN.gen_all_weights(
-            stod(RUN_PROPERTIES["min-weight"]),
-            stod(RUN_PROPERTIES["max-weight"])
-        );
-
-        NN_collection.push_back( NN );
-    }
 }
 
 static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_collection, const int NN_in_run) {
@@ -197,7 +161,6 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
     int failed_games_counter = 0;
 
     // Processes staring
-    int counter = 0;
     for (int i = 0; i < NN_in_run*(NN_in_run+1)/2 ; i++) {
         // Taking dead processes exit codes along keeping limit
         if (sem_trywait(proc_limiter) == -1) {
@@ -214,8 +177,9 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
 
         // Judges process launching
         if (const auto f= fork(); f == 0) {
+
             judge::run(JUDGES_LINE, SHM_SCOREBOARD_ARR, SB_SEM, NN_in_run, PAYOUT_TABLE);
-            exit(0);
+
         }
         else if (f == -1){
             // Fork() error handling
@@ -232,22 +196,25 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
         else {
             // Taking back error count if it runs smoothly again
             error_counter -= ( error_counter > 0);
-            counter ++;
         }
     }
-    cout << "Judges dispatched. There is " << counter << " of them\n";
 
     // Awaiting all sub processes to end
     for (int i = 0; i < stoi(RUN_PROPERTIES["max-parallel-games"]) ; i++) {
         int res = 0;
-        wait(&res);
-        if (res != 0 )
+        const int pid = wait(&res);
+        if ( pid == -1 && errno != ECHILD) {
+            perror("wait (awaiting end of judges)"); // real error, not just "no children"
+        }
+        if (res != 0 ) {
+            cerr << "Judge pid: " << pid << " ended with code " << res << endl;
             failed_games_counter++;
+        }
         sem_post(proc_limiter);
-
     }
 
     //Rerun section
+    /*
     if (failed_games_counter > 0) {
         // Collecting failed runs for rerun (1 rerun attempt)
         sem_wait(SB_SEM);
@@ -318,12 +285,10 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
             }
         }
     }
+    */
 }
 
 int main() {
-
-    set_errors_handlers();
-
     read_properties_file();
 
     read_payout_table();
@@ -332,106 +297,77 @@ int main() {
 
     prepare_ipc();
 
-    // Creating DB of neural networks packages
+    // Creating DB for neural networks structures
     vector<NewDataTypes::NeuralNetwork> NN_collection;
     const int NN_in_run =stoi(RUN_PROPERTIES["prisoners-per-generation"]);
 
     int curr_gen = 0;
 
+    // Generate first NN
+    NewDataTypes::NeuralNetwork TopOne(INPUT_NODES,HIDDEN_NODES);
+    TopOne.gen_all_weights(
+         stod(RUN_PROPERTIES["min-weight"]),
+        stod(RUN_PROPERTIES["max-weight"])
+        );
+
     while (curr_gen < GENERATIONS_LIMIT) {
-        if (curr_gen == 0)
-            // Start simulation
-            generate_random_NNs(NN_collection, NN_in_run);
-        else {
-            //Prepare next round
-
-            auto gen_scores = vector<pair<long,int>>(NN_in_run);
-            // Getting summarized points
-            for (int i = 0; i < NN_in_run; i++) {
-                gen_scores.emplace_back(std::accumulate(
-                   SCOREBOARD[i].begin(),
-                   SCOREBOARD[i].end(),
-                   0L
-                ),i);
-            }
-            // Getting a winner
-            long points = -1;
-            int id = -1;
-            for (const auto [pts, nn_id] : gen_scores) {
-                if (pts > points) {
-                    points = pts;
-                    id = nn_id;
-                }
-            }
-            if ( id == -1) {
-                cerr << "Error occurred in generation " << curr_gen << ". \n"
-                     << "Runtime error found during preparement to next generation. Exiting...\n";
-            }
-            const auto win_nn = NN_collection[id];
-            bool first = true;
-
-            cout << "--------------------------------------------------\n";
-            cout << "Winner of gen "<< curr_gen << " is NN " << id << endl;
-            cout << "--------------------------------------------------\n";
-
-            const double max_offset = stod(RUN_PROPERTIES["max-w-offset"]);
-            const double min_offset = stod(RUN_PROPERTIES["min-w-offset"]);
-            auto in2hidd_offsets = NewDataTypes::Weights(
-                stoi(RUN_PROPERTIES["input-nodes"]),
-                stoi(RUN_PROPERTIES["hidden-nodes"])
+        // Generate whole generation
+        NN_collection.clear();
+        NN_collection.push_back(TopOne);
+        for (int i = 1; i < NN_in_run; ++i) {
+            auto tmpNN = TopOne;
+            tmpNN.apply_random_offset(
+                stod(RUN_PROPERTIES["min-w-offset"]),
+                stod(RUN_PROPERTIES["max-w-offset"]),
+                RDGEN
             );
-            auto hidd2out_offsets = NewDataTypes::Weights(
-                stoi(RUN_PROPERTIES["hidden-nodes"]),
-                1
-            );
-
-            for ( auto &nn : NN_collection) {
-                nn = win_nn;
-                if (first) {
-                    first = false;
-                    continue;
-                }
-                RDGEN.fill_2D_array<double>( in2hidd_offsets.weights ,max_offset, min_offset );
-                RDGEN.fill_2D_array<double>( hidd2out_offsets.weights ,max_offset, min_offset );
-                nn.apply_offsets(in2hidd_offsets, hidd2out_offsets);
-            }
-
-            for (int i = 0; i < SCOREBOARD.width*SCOREBOARD.height; ++i) {
-                SHM_SCOREBOARD_ARR[i]=-1;
-            }
-
-
+            NN_collection.push_back(tmpNN);
         }
-        // Judges process launched
-        thread thr(judges_dispatcher,NN_collection, NN_in_run);
 
-        // Sending all possible combinations via Message Queue
-        for (int i = 0; i < NN_collection.size(); ++i) {
-            for (int j = 0; j < NN_collection.size(); ++j) {
-                auto msg = NewDataTypes::Msg2Judge(i, NN_collection[i],j,NN_collection[j], ROUNDS);
+        // Run Dispatcher
+        //TODO:
+        thread dispatcher(judges_dispatcher, NN_collection, NN_in_run);
 
+        // Sending packets to judges
+        for (int i = 0; i < NN_in_run; ++i) {
+            for (int j = 0; j < NN_in_run; ++j) {
+                NewDataTypes::Msg2Judge msg(i, NN_collection[i] ,j, NN_collection[j] ,ROUNDS);
                 int r = mq_send(JUDGES_LINE, reinterpret_cast<const char *>(&msg),sizeof(msg),1);
                 if (r == -1) {
                     perror("mq_send");
                 }
-                cout << "Msg sent with code: " << r <<endl;
+                cout << "Message with id: ( "<< i << ", " << j <<" ) sent with code: " << r <<endl;
                 mq_attr attr{};
                 mq_getattr(JUDGES_LINE, &attr);
-                cout << "Msgs in queue: " << attr.mq_curmsgs << endl;
+                //cout << "Msgs in queue: " << attr.mq_curmsgs << endl;
                 if ( i == j)
                     break;
             }
         }
-
-        // Sync with thread
-        thr.join();
-
-        //cout << "---------------------------------------"<<endl;
-        //cout << "---------------------------------------"<<endl<<endl;
+        if (dispatcher.joinable())
+            dispatcher.join();
 
         SCOREBOARD.import_from_1D_array(SHM_SCOREBOARD_ARR, SCOREBOARD.width*SCOREBOARD.height);
         SCOREBOARD.print();
 
+        std::pair<int, long> winner{0,0};
+        for (auto &v: SCOREBOARD) {
+            static int i = 0;
+            long sum = std::accumulate(
+                   v.begin(),
+                   v.end(),
+                   0L);
+            if (sum > winner.second) {
+                winner.first = i;
+                winner.second = sum;
+            }
+            i++;
+        }
+        TopOne = NN_collection[winner.first];
+
         curr_gen++;
     }
+    //sleep(10);
+    return 0;
+
 }

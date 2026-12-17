@@ -69,6 +69,21 @@ void NewDataTypes::NeuralNetwork::apply_offsets(Weights &in2hidden, Weights &hid
     }
 }
 
+void NewDataTypes::NeuralNetwork::apply_random_offset(const double min_offset, const double max_offset, Generators &gen) {
+    for (auto &vec:in2hidden_weights.weights) {
+        for (auto &v:vec) {
+            v += gen.get_rand_real(min_offset, max_offset);
+        }
+    }
+
+    for (auto &vec:hidden2out_weights.weights) {
+        for (auto &v:vec) {
+            v += gen.get_rand_real(min_offset, max_offset);
+        }
+    }
+
+}
+
 std::string NewDataTypes::NeuralNetwork::to_string() const {
     std::string msg = "\tInputs: " + std::to_string(this->input_nodes_count) +
             "\n\tHidden: " + std::to_string(this->hidden_nodes_count) +

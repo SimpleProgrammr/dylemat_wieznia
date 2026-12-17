@@ -10,6 +10,7 @@
 #include <mqueue.h>
 #include <sys/mman.h>
 #include <string>
+#include <unordered_set>
 #include <sys/stat.h>
 #include <vector>
 
@@ -17,12 +18,17 @@ class Intercoms {
     std::map<sem_t *, std::string> semaphores; // < address, name >
     std::map<void *, std::tuple<std::string,int, long>> shared_memory; // < address, < name , fd , size > >
     std::map<mqd_t, const char * > message_queues; // < address, name >
+    std::unordered_set<const char *> pipes; // < name >
 
 
 public:
     Intercoms() :semaphores(), message_queues() {};
 
     ~Intercoms() {
+        wipe();
+    };
+
+    void wipe() {
         for (const auto& [ptr, name] : semaphores) {
             sem_close(ptr);
             sem_unlink(name.c_str());
@@ -35,15 +41,22 @@ public:
             shm_unlink(name.c_str());
         }
 
-        for (auto [mq, name] : message_queues) {
+        for (const auto [mq, name] : message_queues) {
             mq_close(mq);
             mq_unlink(name);
         }
 
+        for (const auto path : pipes) {
+            unlink(path);
+        }
+    }
 
-    };
-
-
+    void doom() {
+        semaphores.clear();
+        shared_memory.clear();
+        message_queues.clear();
+        pipes.clear();
+    }
 
     [[nodiscard]] sem_t* open_sem(const char * name, const unsigned int value, const int flags = O_CREAT, const mode_t perm = 0600) {
 
@@ -188,5 +201,26 @@ public:
 
         message_queues.erase(mq);
 
+    }
+
+    void mkpipe(const char * path, const int perm = 0600) {
+        //std::cerr << "-------------------------" << path << std::endl;
+        if (mkfifo(path ,perm) == -1) {
+            perror("mkfifo");
+            //std::cerr << name << std::endl;
+            wipe();
+            exit(errno);
+        }
+        pipes.emplace(path);
+    }
+    void close_pipe(const char * path) {
+        //std::cerr << "Close pipe " << path << std::endl;
+        if (pipes.contains(path)) {
+            unlink(path);
+            pipes.erase(path);
+        }
+        else {
+            std::cerr << "Requested closure on unknown pipe";
+        }
     }
 };

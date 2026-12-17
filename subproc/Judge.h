@@ -23,7 +23,6 @@ std::pair<T,T> operator+( std::pair<T,T> L, std::pair<T,T> R) {
 }
 
 namespace judge {
-
     /* < PID, pipe_in, pipe_out >
      *
      * pipe_in
@@ -55,20 +54,53 @@ namespace judge {
         return pid;
     }
 
-    static void run(const mqd_t judges_line, long *scoreboard_ptr, sem_t* sb_sem, const int NN_in_run, std::pair<int,int>* payouts ) {
-        cout << "JUDGE > " << getpid() << endl;
-        cout.flush();
+    static void run(const mqd_t judges_line, long *scoreboard_ptr, sem_t* sb_sem, const int NN_in_run, const std::pair<int,int>* payouts ) {
+        // Receive a message
         NewDataTypes::Msg2Judge msg{};
         uint msg_priority;
         mq_receive(judges_line, reinterpret_cast<char *>(&msg),sizeof(msg),&msg_priority);
+        cout << "Judge pid: " << getpid() << " started\nReceived: " <<  msg.to_string() << endl;
 
+
+
+        // Prepare IPC
         Generators gen{};
         Intercoms ic{};
+        // Get unique Judge name
+        std::string name = gen.get_rand_string(8);
+        // Semaphores
+        auto run_game_sem = ic.open_sem((name+"_game_sem").c_str(),1);
+        auto p1_sem = ic.open_sem((name+"_p1_round_sem").c_str(),0);
+        auto p2_sem = ic.open_sem((name+"_p2_round_sem").c_str(),0);
+        auto ready_response_sem = ic.open_sem((name+"_response_sem").c_str(),0);
+        // Pipes
+        auto p1_pipe = "/dev/shm/"+ name + "_p1_pipe";
+        ic.mkpipe(p1_pipe.c_str());
+        auto p2_pipe = ("/dev/shm/"+name + "_p2_pipe");
+        ic.mkpipe(p2_pipe.c_str());
+        auto response_pipe = ("/dev/shm/"+name + "_response_pipe"); ic.mkpipe(response_pipe.c_str());
 
-        auto game_run_sem = ic.open_sem(("game-sem-"+gen.get_rand_string(6)).c_str(),1);
+        // TODO : LAUNCH prisoners
+
+        for ( int R = 0 ; R < msg.rounds_limit; ++R) {
+            //
+            //
+            //TODO: Prisoners comms
+            //
+            //
+        }
+
+        sleep(1);
+        gen.~Generators();
+        ic.~Intercoms();
+        exit(0);
+        return;
+
+
+        const auto game_run_sem = ic.open_sem(("game-sem-"+gen.get_rand_string(6)).c_str(),1);
 
         // Prisoners - start
-        string p1_name = gen.get_rand_string(6);
+        const string p1_name = gen.get_rand_string(6);
         auto p1_bundle = NewDataTypes::PrisonerBundle{.NN = msg.NN1};
         p1_bundle.in_use_sem = ic.open_sem(p1_name.c_str(), 0);
         p1_bundle.game_sem = game_run_sem;
@@ -76,7 +108,7 @@ namespace judge {
         const auto p1_pid = launch_prisoner(p1_bundle);
         int p1_status =0;
 
-        string p2_name = gen.get_rand_string(6);
+        const string p2_name = gen.get_rand_string(6);
         auto p2_bundle = NewDataTypes::PrisonerBundle{.NN = msg.NN1};
         p2_bundle.in_use_sem = ic.open_sem(p2_name.c_str(), 0);
         p2_bundle.game_sem = game_run_sem;
@@ -84,7 +116,7 @@ namespace judge {
         const auto p2_pid= launch_prisoner(p2_bundle);
         int p2_status =0;
 
-        cout << "Bundles ready > " << getpid() << endl;
+        cout << "Bundles ready > " << getpid() << "\t-\tRound to go: "<< msg.rounds_limit << endl;
         cout.flush();
 
         pair<int,int> last_round_result = {0,0};
@@ -93,6 +125,7 @@ namespace judge {
 
         int rounds_to_go = msg.rounds_limit;
         bool err = false;
+
         while (
             waitpid(p1_pid, &p1_status, WNOHANG) == 0 &&
             waitpid(p2_pid, &p2_status, WNOHANG) == 0 &&
@@ -104,13 +137,16 @@ namespace judge {
             // Configuring max timeout
             timespec max_wait{};
             clock_gettime(CLOCK_REALTIME, &max_wait);
-            max_wait.tv_sec += 1;
+            max_wait.tv_sec += 5;
 
 
             // Running a round (sending status)
             cout << getpid() << " SENDING\n";
             p1_bundle.board[0] = last_round_result.first;
             p2_bundle.board[0] = last_round_result.second;
+
+            p1_bundle.board[1] = -1;
+            p2_bundle.board[1] = -1;
             cout.flush();
             sem_post(p1_bundle.in_use_sem);
             sem_post(p2_bundle.in_use_sem);
@@ -127,6 +163,7 @@ namespace judge {
                     err = true;
                 }
             });
+
 
             wait_p1.join();
             wait_p2.join();
@@ -145,14 +182,14 @@ namespace judge {
                     continue;
                 }
                 cerr << "Error in calculations\n";
+                err = true;
                 break;
             }
 
             // Reading response
             cout << getpid() << " RECEIVING\n";
-            responses.first = p1_bundle.board[0];
-            responses.second = p2_bundle.board[0];
-
+            responses.first = p1_bundle.board[1];
+            responses.second = p2_bundle.board[1];
 
 
             cout << " > " << getpid() << " < ( " << rounds_to_go << " ) RCV: " << responses.first << " : " << responses.second << std::endl;
@@ -173,7 +210,7 @@ namespace judge {
             }
             scores = scores + last_round_result;
             cout << "Scores at " << getpid() << ": " << scores.first << " , " << scores.second << endl;
-
+            sleep(2);
             rounds_to_go--;
 
             }
@@ -182,6 +219,8 @@ namespace judge {
             cerr << "Process " << p1_pid << " or " << p2_pid << " encountered an error. This game is canceled and is going to be retried.";
             exit(-1);
         }
+
+        //slowLog("Ending prisoners");
 
         sem_wait(game_run_sem);
         sem_post(p1_bundle.in_use_sem);
@@ -199,6 +238,8 @@ namespace judge {
 
         // Submitting score
         if (!err) {
+            //slowLog("Submitting scores");
+
             sem_wait(sb_sem);
 
             cout << " Game finished: < " << msg.NN1_id << " , " << msg.NN2_id << " >" << " :: < " << scores.first << " , " << scores.second << " >" << endl;
@@ -207,10 +248,13 @@ namespace judge {
                 scoreboard_ptr[msg.NN2_id * NN_in_run + msg.NN1_id] = scores.second ;
 
             sem_post(sb_sem);
+            //slowLog("Scores went");
+
+
         }
+        ic.~Intercoms();
+        exit(0);
 
-        cout.flush();
     }
-
 }
 

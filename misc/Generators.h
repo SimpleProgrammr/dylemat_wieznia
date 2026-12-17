@@ -66,7 +66,7 @@ public:
         ) {
         std::string txt;
         for (int i = 0; i < length; ++i) {
-            const auto num = get_rand_int<unsigned long>(0, chars.size());
+            const auto num = get_rand_int<unsigned long>(0, chars.size()-1);
             txt += chars[num];
         }
         return txt;

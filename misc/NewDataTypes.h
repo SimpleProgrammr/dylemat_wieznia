@@ -1,8 +1,9 @@
 #pragma once
-#include <memory>
+
 #include <semaphore.h>
 
 #include "./Array2D.h"
+#include "Generators.h"
 
 
 class NewDataTypes {
@@ -44,6 +45,7 @@ class NewDataTypes {
         void set_input_weights(const Weights &weights);
         void set_output_weights(const Weights &weights);
         void apply_offsets( Weights &in2hidden, Weights &hidden2out);
+        void apply_random_offset(double min_offset, double max_offset, Generators &gen);
 
         [[nodiscard]] std::string to_string() const;
     };
