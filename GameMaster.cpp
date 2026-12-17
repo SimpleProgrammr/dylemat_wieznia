@@ -251,6 +251,7 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
     if (failed_games_counter > 0) {
         // Collecting failed runs for rerun (1 rerun attempt)
         sem_wait(SB_SEM);
+        cerr << "Retrying failed games\n";
         printArray(SHM_SCOREBOARD_ARR, NN_in_run*NN_in_run, NN_in_run);
         auto list_to_rerun = vector< std::pair<int,int> >();
         for (int i = 0; i < NN_in_run; ++i) {
