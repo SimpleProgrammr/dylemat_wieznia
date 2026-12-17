@@ -69,10 +69,12 @@ class NewDataTypes {
     };
 
     struct PrisonerBundle {
-        NeuralNetwork &NN;
-        sem_t * in_use_sem;
-        sem_t * game_sem;
-        int* board;
+        NeuralNetwork NN;
+        sem_t * run_game_sem;
+        sem_t * start_game_sem;
+        sem_t * response_ready;
+        std::string pipe_name;
+        sem_t * response_flag;
     };
 };
 

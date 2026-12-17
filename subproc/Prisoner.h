@@ -19,25 +19,40 @@ std::string to_string(const std::vector<T>& vec) {
 }
 
 namespace prisoner {
-    inline void run(const NewDataTypes::PrisonerBundle &pb) {
-
+    inline void run(NewDataTypes::PrisonerBundle &pb) {
         int game_sem_val = 0;
         auto &NN = pb.NN;
+        const int input_pipe = open(pb.pipe_name.c_str(), O_RDONLY);
+        if (input_pipe < 0) {
+            std::cerr << "Error opening pipe " << pb.pipe_name << std::endl;
+            perror("open");
+            exit(errno);
+        }
 
-        while (sem_getvalue(pb.game_sem, &game_sem_val) != -1 && game_sem_val != 0) {
-            sem_wait(pb.in_use_sem);
+        while (sem_getvalue(pb.run_game_sem, &game_sem_val) != -1 && game_sem_val != 0) {
+            sem_wait(pb.start_game_sem);
 
-            std::cout << "Entering crit section\n";
+            int value;
+            if (const ssize_t n = read(input_pipe, &value, sizeof(value)); n != sizeof(value)) {
+                perror("read");
+
+                std::cerr << "Error reading " << pb.pipe_name << std::endl;
+                sleep(10);
+                exit(errno);
+
+            }
+            NN.input_nodes[0] = (value);
+
+
+            std::cout << "Entering math section\n";
 
             // Shifting input nodes values
-            for (unsigned long i = NN.input_nodes.size()-1; i > 0; i--) {
-                NN.input_nodes[i+1] = NN.input_nodes[i];
-            }
-
-            NN.input_nodes[0] = pb.board[0];
-            std::cout << "Nodes shifted\n";
-            std::cout << to_string(NN.input_nodes) <<std::endl;
+            //for (unsigned long i = NN.input_nodes.size()-1; i > 0; i--) {
+            //    NN.input_nodes[i+1] = NN.input_nodes[i];
+            //}
+            std::cout << "Nodes shifted\nInput: " << to_string(NN.input_nodes) <<std::endl;
             std::cout.flush();
+
 
             // Calculating hidden nodes
 
@@ -68,11 +83,30 @@ namespace prisoner {
             // Sending response
 
             NN.output = false;
-            std::cout << "KID " << getpid() << " SEND" << std::endl;
-            pb.board[1] = NN.output;
-            sem_post(pb.in_use_sem);
-        }
+            int sem_val =0;
+            sem_getvalue(pb.response_flag, &sem_val);
 
+            if (sem_val == -1 || sem_val > 1 || sem_val < 0) {
+                std::cout << "Error during sem_getvalue or value outside of range (" << sem_val << ")\n";
+                perror("sem_getvalue");
+                break;
+            }
+            if ((sem_val) != static_cast<int>(NN.output)) {
+                if (NN.output) {
+                    sem_post(pb.response_flag);
+                }
+                else {
+                    sem_wait(pb.response_flag);
+                }
+            }
+
+
+            std::cout << "KID " << getpid() << " SEND" << std::endl;
+            sem_post(pb.response_ready);
+        }
+        close(input_pipe);
 
     }
 }
+
+

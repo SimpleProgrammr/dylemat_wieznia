@@ -208,7 +208,6 @@ public:
         if (mkfifo(path ,perm) == -1) {
             perror("mkfifo");
             //std::cerr << name << std::endl;
-            wipe();
             exit(errno);
         }
         pipes.emplace(path);

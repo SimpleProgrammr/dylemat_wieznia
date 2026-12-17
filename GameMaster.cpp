@@ -325,7 +325,6 @@ int main() {
         }
 
         // Run Dispatcher
-        //TODO:
         thread dispatcher(judges_dispatcher, NN_collection, NN_in_run);
 
         // Sending packets to judges
