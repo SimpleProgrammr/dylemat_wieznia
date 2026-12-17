@@ -2,6 +2,7 @@
 // Created by Elmo on 12/1/26.
 //
 #pragma once
+#include <iomanip>
 #include <semaphore.h>
 #include <mqueue.h>
 #include <sys/wait.h>
@@ -69,8 +70,7 @@ namespace judge {
         // Prisoners - start
         string p1_name = gen.get_rand_string(6);
         auto p1_bundle = NewDataTypes::PrisonerBundle{.NN = msg.NN1};
-        p1_bundle.in_use_sem = ic.open_sem(p1_name.c_str(), 1);
-
+        p1_bundle.in_use_sem = ic.open_sem(p1_name.c_str(), 0);
         p1_bundle.game_sem = game_run_sem;
         p1_bundle.board = static_cast<int *>(ic.open_shm(p1_name.c_str(), sizeof(int)*2));
         const auto p1_pid = launch_prisoner(p1_bundle);
@@ -78,7 +78,8 @@ namespace judge {
 
         string p2_name = gen.get_rand_string(6);
         auto p2_bundle = NewDataTypes::PrisonerBundle{.NN = msg.NN1};
-        p2_bundle.in_use_sem = ic.open_sem(p2_name.c_str(), 12;
+        p2_bundle.in_use_sem = ic.open_sem(p2_name.c_str(), 0);
+        p2_bundle.game_sem = game_run_sem;
         p2_bundle.board = static_cast<int *>(ic.open_shm(p2_name.c_str(), sizeof(int)*2));
         const auto p2_pid= launch_prisoner(p2_bundle);
         int p2_status =0;
@@ -91,6 +92,7 @@ namespace judge {
         pair<bool,bool> responses = {false,false};
 
         int rounds_to_go = msg.rounds_limit;
+        bool err = false;
         while (
             waitpid(p1_pid, &p1_status, WNOHANG) == 0 &&
             waitpid(p2_pid, &p2_status, WNOHANG) == 0 &&
@@ -99,8 +101,13 @@ namespace judge {
             cout.flush();
             // Starting a round
 
-            sem_wait(p1_bundle.in_use_sem);
-            sem_wait(p2_bundle.in_use_sem);
+            // Configuring max timeout
+            timespec max_wait{};
+            clock_gettime(CLOCK_REALTIME, &max_wait);
+            max_wait.tv_sec += 1;
+
+
+            // Running a round (sending status)
             cout << getpid() << " SENDING\n";
             p1_bundle.board[0] = last_round_result.first;
             p2_bundle.board[0] = last_round_result.second;
@@ -108,9 +115,25 @@ namespace judge {
             sem_post(p1_bundle.in_use_sem);
             sem_post(p2_bundle.in_use_sem);
 
+
             // Awaiting response
-            sem_wait(p1_bundle.in_use_sem);
-            sem_wait(p2_bundle.in_use_sem);
+            auto wait_p1 = std::thread([&]() {
+                if (sem_timedwait(p1_bundle.in_use_sem, &max_wait) == -1) {
+                    err = true;
+                }
+            });
+            auto wait_p2 = std::thread([&]() {
+                if (sem_timedwait(p2_bundle.in_use_sem, &max_wait) == -1) {
+                    err = true;
+                }
+            });
+
+            wait_p1.join();
+            wait_p2.join();
+            if (err) {
+                cerr << "Round " << getpid() <<" interrupted. Exiting...";
+                break;
+            }
 
 
 
@@ -153,18 +176,18 @@ namespace judge {
 
             rounds_to_go--;
 
-
-            sem_post(p1_bundle.in_use_sem);
-            sem_post(p2_bundle.in_use_sem);
             }
 
         if (p1_status ==-1 || p2_status == -1) {
-            cerr << "Process " << p1_pid << " or " << p2_pid << " encountered an error. This game is canceled and is going to be retried";
+            cerr << "Process " << p1_pid << " or " << p2_pid << " encountered an error. This game is canceled and is going to be retried.";
             exit(-1);
         }
-        //kill(p1_pid, SIGTERM);
-        //kill(p2_pid, SIGTERM);
+
         sem_wait(game_run_sem);
+        sem_post(p1_bundle.in_use_sem);
+        sem_post(p2_bundle.in_use_sem);
+
+
         int res = 0;
         while(wait(&res)>0) {
             if (res != 0) {
@@ -174,15 +197,17 @@ namespace judge {
         }
 
 
-        sem_wait(sb_sem);
+        // Submitting score
+        if (!err) {
+            sem_wait(sb_sem);
 
-        cout << " Game finished: < " << msg.NN1_id << " , " << msg.NN2_id << " >" << " :: < " << scores.first << " , " << scores.second << " >" << endl;
-        scoreboard_ptr[msg.NN1_id * NN_in_run + msg.NN2_id] = scores.first  ;
-        if (msg.NN1_id != msg.NN2_id)
-            scoreboard_ptr[msg.NN2_id * NN_in_run + msg.NN1_id] = scores.second ;
+            cout << " Game finished: < " << msg.NN1_id << " , " << msg.NN2_id << " >" << " :: < " << scores.first << " , " << scores.second << " >" << endl;
+            scoreboard_ptr[msg.NN1_id * NN_in_run + msg.NN2_id] = scores.first  ;
+            if (msg.NN1_id != msg.NN2_id)
+                scoreboard_ptr[msg.NN2_id * NN_in_run + msg.NN1_id] = scores.second ;
 
-        sem_post(sb_sem);
-
+            sem_post(sb_sem);
+        }
 
         cout.flush();
     }

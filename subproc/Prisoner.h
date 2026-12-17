@@ -9,28 +9,6 @@
 #include "../misc/NewDataTypes.h"
 
 namespace prisoner {
-    inline void SignalSetup(const int signal, void handler(int)) {
-
-        struct sigaction sa{};
-        sa.sa_handler = handler;
-        sigemptyset(&sa.sa_mask);
-        sa.sa_flags = 0;
-
-        if (sigaction(signal, &sa, nullptr) == -1) {
-            //if (errno != EINVAL) {
-                perror(("Sigaction for " + std::to_string(signal) + " failed").c_str());
-                exit(SIGABRT);
-            //}
-        }
-       std::cerr << "Signal " << std::to_string(signal) << " actioned\n";
-    }
-
-    inline bool play = true;
-
-    inline void sigterm_handler(int s) {
-        play = false;
-    }
-
     static void run(const NewDataTypes::PrisonerBundle &pb) {
         //SignalSetup( SIGTERM, sigterm_handler );
 
