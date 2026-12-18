@@ -22,7 +22,7 @@ namespace prisoner {
     inline void run(NewDataTypes::PrisonerBundle &pb) {
         int game_sem_val = 0;
         auto &NN = pb.NN;
-        const int input_pipe = open(pb.pipe_name.c_str(), O_RDONLY);
+        const int input_pipe = open(pb.pipe_name, O_RDONLY);
         if (input_pipe < 0) {
             std::cerr << "Error opening pipe " << pb.pipe_name << std::endl;
             perror("open");

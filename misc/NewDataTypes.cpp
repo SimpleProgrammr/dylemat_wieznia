@@ -111,6 +111,16 @@ std::string NewDataTypes::Msg2Judge::to_string() const {
     return msg;
 }
 
+void NewDataTypes::PrisonerBundle::print() const {
+    std::cout << "Prisoners Bundle:\n\tNN:\n"<< NN.to_string() << std::endl <<
+        "run_game_sem: " << run_game_sem << std::endl <<
+        "start_game_sem: " << start_game_sem << std::endl <<
+        "response_ready_sem: " << response_ready << std::endl <<
+        "response_flag_sem: " << response_flag << std::endl <<
+        "Pipe name: " << pipe_name << std::endl << std::endl;
+
+}
+
 
 
 
