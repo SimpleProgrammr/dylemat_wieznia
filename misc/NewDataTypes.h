@@ -28,16 +28,12 @@ class NewDataTypes {
 
     struct NeuralNetwork{
         int input_nodes_count;
-        std::vector<double> input_nodes;
 
         Weights in2hidden_weights;
 
         int hidden_nodes_count;
-        std::vector<double> hidden_nodes;
 
         Weights hidden2out_weights;
-
-        bool output;
 
         NeuralNetwork(int input_nodes_count, int hidden_nodes_count);
 
@@ -46,6 +42,8 @@ class NewDataTypes {
         void set_output_weights(const Weights &weights);
         void apply_offsets( Weights &in2hidden, Weights &hidden2out);
         void apply_random_offset(double min_offset, double max_offset, Generators &gen);
+
+        NeuralNetwork & operator=(const NeuralNetwork &other) = default;
 
         [[nodiscard]] std::string to_string() const;
     };
@@ -56,20 +54,22 @@ class NewDataTypes {
         int NN2_id;
         NeuralNetwork NN2;
         int rounds_limit;
+        int zero_offset{}; // Zero multiplied by anything still is zero so the offset fixes it
 
         Msg2Judge();
         Msg2Judge(
         int NN1_id,
-        NeuralNetwork NN1,
+        const NeuralNetwork& NN1,
         int NN2_id,
-        NeuralNetwork NN2,
-        int rounds_limit );
+        const NeuralNetwork& NN2,
+        int rounds_limit,
+        int zero_offset);
 
         [[nodiscard]] std::string to_string() const;
     };
 
     struct PrisonerBundle {
-        NeuralNetwork NN;
+        NeuralNetwork *NN{};
         sem_t * run_game_sem{};
         sem_t * start_game_sem{};
         sem_t * response_ready{};

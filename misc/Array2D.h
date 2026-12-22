@@ -64,7 +64,13 @@ public:
         return *this;
     }
 
-    Array2D& operator =(const Array2D<T> &other) = default;
+    Array2D& operator =(const Array2D<T> &other) {
+        data.clear();
+        data = other.data;
+        width = other.width;
+        height = other.height;
+        return *this;
+    };
 
     Array2D& operator =( std::vector< std::vector<T> > other) {
         data = other;

@@ -33,6 +33,7 @@ static std::map<string, string> RUN_PROPERTIES= {
         {"min-weight", "-5.0"},
         {"max-w-offset", "1"},
         {"min-w-offset", "-1"},
+        {"zero-offset", "1"},
 };
 static std::pair<int,int> PAYOUT_TABLE[3];
 
@@ -43,6 +44,7 @@ static int ROUNDS;
 static int GENERATIONS_LIMIT;
 static int INPUT_NODES;
 static int HIDDEN_NODES;
+static int ZERO_OFFSET;
 
 // Scoreboard
     static Array2D<long> SCOREBOARD;
@@ -123,7 +125,7 @@ static void prepare_ipc() {
         SHM_SCOREBOARD_ARR[i]=-1;
     }
     // Scoreboard semaphore
-    SB_SEM = IC.open_sem("scoreboard-sem",1);
+    SB_SEM = IC.open_sem("/scoreboard-sem",1);
 
     // Setting up message queues
     mq_attr judges_line_attr{};
@@ -140,7 +142,7 @@ static void set_limits() {
 
     if (rounds_max == -1 || rounds_min == -1 || GENERATIONS_LIMIT == -1) {
         cerr<< "Error in properties file. Exiting";
-        perror("stoi");
+        perror("set_limits (stoi)");
         exit(errno);
     }
 
@@ -148,6 +150,7 @@ static void set_limits() {
 
     INPUT_NODES = stoi(RUN_PROPERTIES["input-nodes"]);
     HIDDEN_NODES = stoi(RUN_PROPERTIES["hidden-nodes"]);
+    ZERO_OFFSET = stoi(RUN_PROPERTIES["zero-offset"]);
 
 }
 
@@ -330,12 +333,12 @@ int main() {
         // Sending packets to judges
         for (int i = 0; i < NN_in_run; ++i) {
             for (int j = 0; j < NN_in_run; ++j) {
-                NewDataTypes::Msg2Judge msg(i, NN_collection[i] ,j, NN_collection[j] ,ROUNDS);
+                NewDataTypes::Msg2Judge msg(i, NN_collection[i] ,j, NN_collection[j] ,ROUNDS, ZERO_OFFSET);
                 int r = mq_send(JUDGES_LINE, reinterpret_cast<const char *>(&msg),sizeof(msg),1);
                 if (r == -1) {
                     perror("mq_send");
                 }
-                cout << "Message with id: ( "<< i << ", " << j <<" ) sent with code: " << r <<endl;
+                //cout << "Message with id: ( "<< i << ", " << j <<" ) sent with code: " << r <<endl;
                 mq_attr attr{};
                 mq_getattr(JUDGES_LINE, &attr);
                 //cout << "Msgs in queue: " << attr.mq_curmsgs << endl;
@@ -349,9 +352,12 @@ int main() {
         SCOREBOARD.import_from_1D_array(SHM_SCOREBOARD_ARR, SCOREBOARD.width*SCOREBOARD.height);
         SCOREBOARD.print();
 
+
         std::pair<int, long> winner{0,0};
+
+        int i = 0;
         for (auto &v: SCOREBOARD) {
-            static int i = 0;
+
             long sum = std::accumulate(
                    v.begin(),
                    v.end(),
@@ -362,6 +368,7 @@ int main() {
             }
             i++;
         }
+
         TopOne = NN_collection[winner.first];
 
         curr_gen++;

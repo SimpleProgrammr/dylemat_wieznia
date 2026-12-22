@@ -18,10 +18,28 @@ std::string to_string(const std::vector<T>& vec) {
     return str;
 }
 
+template<typename T>
+void reset_vector(std::vector<T>& vec, const T value = 0) {
+    for (auto &v:vec) {
+        v = value;
+    }
+}
+
 namespace prisoner {
-    inline void run(NewDataTypes::PrisonerBundle &pb) {
+    inline void run(const NewDataTypes::PrisonerBundle &pb) {
         int game_sem_val = 0;
-        auto &NN = pb.NN;
+        const auto NN = pb.NN;
+
+        //std::cout << "Input weights\n";
+        //NN->in2hidden_weights.weights.print();
+
+        //std::cout << "Hidden weights\n";
+        //NN->hidden2out_weights.weights.print();
+
+
+        sem_post(pb.response_ready);
+
+
         const int input_pipe = open(pb.pipe_name, O_RDONLY);
         if (input_pipe < 0) {
             std::cerr << "Error opening pipe " << pb.pipe_name << std::endl;
@@ -29,61 +47,71 @@ namespace prisoner {
             exit(errno);
         }
 
+        std::vector<double> input_nodes(pb.NN->input_nodes_count);
+        std::vector<double> hidden_nodes(pb.NN->hidden_nodes_count);
+
+
+
         while (sem_getvalue(pb.run_game_sem, &game_sem_val) != -1 && game_sem_val != 0) {
+            //std::cout << "KID > " << getpid() << " < WAITS" << std::endl;
             sem_wait(pb.start_game_sem);
+            //std::cout << "KID > " << getpid() << " < ROUND" << std::endl;
+            //std::cout.flush();
 
             int value;
-            if (const ssize_t n = read(input_pipe, &value, sizeof(value)); n != sizeof(value)) {
-                perror("read");
-
-                std::cerr << "Error reading " << pb.pipe_name << std::endl;
-                sleep(10);
-                exit(errno);
-
-            }
-            NN.input_nodes[0] = (value);
+            const ssize_t n = read(input_pipe, &value, sizeof(value));
+            if (n == 0) break;                       // judge closed the pipe: game over
+            if (n < 0) { perror("read"); exit(1); }
 
 
-            std::cout << "Entering math section\n";
+
+            std::cout.flush();
+
+
+            //std::cout << "Entering math section\n";
 
             // Shifting input nodes values
-            //for (unsigned long i = NN.input_nodes.size()-1; i > 0; i--) {
-            //    NN.input_nodes[i+1] = NN.input_nodes[i];
-            //}
-            std::cout << "Nodes shifted\nInput: " << to_string(NN.input_nodes) <<std::endl;
+            for (size_t i = input_nodes.size(); i-- > 1; ) {
+                input_nodes[i] = input_nodes[i - 1];
+            }
+            if (!input_nodes.empty()) input_nodes[0] = value;
+            std::cout << "KID << " << getpid() <<" < Input nodes shifted" << to_string(input_nodes)<<"\n";
             std::cout.flush();
 
 
             // Calculating hidden nodes
+            //std::cout << "KID << " << getpid() <<" < Reset Hidden values" << "\n";
+            reset_vector(hidden_nodes);
+            //std::cout << "KID << " << getpid() <<" < Values reset done" << "\n";
+            //std::cout << "KID << " << getpid() <<" < Calculating hidden values" << "\n";
 
-            //for (int i = 0; i < NN.hidden_nodes_count; i++) {
-            //    NN.hidden_nodes[i] =0;
-            //    int in = 0;
-            //    for (const auto w : NN.in2hidden_weights[i]) {
-            //        NN.hidden_nodes[i] += w * NN.input_nodes[in];
-            //        in++;
-            //    }
-            //}
+            //std::cout << "KID << " << getpid() <<" < Input nodes size: [ " << NN->in2hidden_weights.height  << ", " << NN->in2hidden_weights.width << " ]\n";
+            //std::cout << "KID << " << getpid() <<" < Hidden nodes size: [ " << NN->hidden2out_weights.height  << ", " << NN->hidden2out_weights.width << " ]\n";
 
-            //std::cout << "Hidden nodes done\n";
-            //std::cout.flush();
+            for (int in = 0; in < input_nodes.size(); in++) {
+                std::cout << "KID << " << getpid() <<" < IN="<<in << "\n";
+
+                for (int hid = 0; hid < NN->hidden_nodes_count; ++hid) {
+                    //std::cout << "KID << " << getpid() <<" < HID="<<hid << "\n";
+                    hidden_nodes[hid] += input_nodes[in] * NN->in2hidden_weights[in][hid];
+                }
+            }
+            std::cout << "KID << " << getpid() <<" < Hidden nodes values: " << to_string(hidden_nodes)<<"\n";
+            std::cout.flush();
+
 
             // Calculating output
-            //double out_val = 0;
-            //int in = 0;
-            //for (const auto w : NN.hidden2out_weights[0]) {
-            //    out_val += NN.hidden_nodes[in] * w;
-            //    in++;
-            //}
-            //std::cout << "Output done\n";
-            //std::cout.flush();
+            double out_node = 0;
 
-            //NN.output = (std::tanh(out_val) > 0);
+            for (int hid = 0; hid < NN->hidden_nodes_count; hid++) {
+                out_node += hidden_nodes[hid] * NN->hidden2out_weights[hid][0];
+            }
+            std::cout << "KID > " << getpid() << " < Output node value: " << out_node << std::endl;
+            std::cout.flush();
 
             // Sending response
-
-            NN.output = false;
-            int sem_val =0;
+            const int output = std::tanh(out_node) > 0;
+            int sem_val = 0;
             sem_getvalue(pb.response_flag, &sem_val);
 
             if (sem_val == -1 || sem_val > 1 || sem_val < 0) {
@@ -91,17 +119,15 @@ namespace prisoner {
                 perror("sem_getvalue");
                 break;
             }
-            if ((sem_val) != static_cast<int>(NN.output)) {
-                if (NN.output) {
+            if ((sem_val) != static_cast<int>(output)) {
+                if (output) {
                     sem_post(pb.response_flag);
                 }
                 else {
                     sem_wait(pb.response_flag);
                 }
             }
-
-
-            std::cout << "KID " << getpid() << " SEND" << std::endl;
+            //std::cout << "KID " << getpid() << " SEND" << std::endl;
             sem_post(pb.response_ready);
         }
         close(input_pipe);

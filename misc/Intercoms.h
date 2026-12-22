@@ -2,6 +2,7 @@
 #pragma once
 #include <list>
 #include <csignal>
+#include <iomanip>
 #include <iostream>
 #include <map>
 #include <utility>
@@ -12,8 +13,6 @@
 #include <string>
 #include <unordered_set>
 #include <sys/stat.h>
-#include <vector>
-
 class Intercoms {
     std::map<sem_t *, std::string> semaphores; // < address, name >
     std::map<void *, std::tuple<std::string,int, long>> shared_memory; // < address, < name , fd , size > >
@@ -90,7 +89,7 @@ public:
         }
 
         semaphores.emplace(sem, name);
-
+        errno = 0;
         return sem;
     }
 
@@ -108,6 +107,22 @@ public:
         sem_unlink(semaphores[sem].c_str());
 
         semaphores.erase(sem);
+    }
+
+    static int timed_wait_sem(sem_t * sem, const long sec = 1) {
+        errno = 0;
+
+        timespec ts{};
+        if ( clock_gettime(CLOCK_REALTIME, &ts) == -1)
+            return -1;
+
+        ts.tv_sec += sec;
+        auto s = sem_timedwait(sem, &ts);
+
+        while ( s == -1 && errno == EINTR)
+            s = sem_timedwait(sem, &ts);
+
+        return s;
     }
 
 
@@ -137,7 +152,7 @@ public:
         }
 
         int prot = (opening_flag & O_ACCMODE) == O_RDONLY ? PROT_READ : (PROT_READ | PROT_WRITE);
-        auto shm_ptr = mmap(nullptr, size,prot, MAP_SHARED, shm, 0);
+        auto shm_ptr = mmap(nullptr, size, prot, MAP_SHARED, shm, 0);
 
         if (shm_ptr == MAP_FAILED) {
             const std::string err = std::string("Unable to map shared memory ( name: ") + name  + " )";

@@ -28,14 +28,10 @@ void NewDataTypes::Weights::set_random_weights(const double min, const double ma
 }
 
 NewDataTypes::NeuralNetwork::NeuralNetwork(const int input_nodes_count, const int hidden_nodes_count) : in2hidden_weights(input_nodes_count, hidden_nodes_count),
-    hidden2out_weights(hidden_nodes_count,1),
-    output(false) {
+    hidden2out_weights(hidden_nodes_count,1) {
     this->input_nodes_count = input_nodes_count;
-    this->input_nodes = std::vector<double>(this->input_nodes_count);
-
 
     this->hidden_nodes_count = hidden_nodes_count;
-    this->hidden_nodes = std::vector<double>(this->hidden_nodes_count);
 }
 
 void NewDataTypes::NeuralNetwork::gen_all_weights(const double min, const double max) {
@@ -84,6 +80,7 @@ void NewDataTypes::NeuralNetwork::apply_random_offset(const double min_offset, c
 
 }
 
+
 std::string NewDataTypes::NeuralNetwork::to_string() const {
     std::string msg = "\tInputs: " + std::to_string(this->input_nodes_count) +
             "\n\tHidden: " + std::to_string(this->hidden_nodes_count) +
@@ -91,16 +88,20 @@ std::string NewDataTypes::NeuralNetwork::to_string() const {
     return msg;
 }
 
-NewDataTypes::Msg2Judge::Msg2Judge() : NN1(0,0), NN2(0,0) {
+NewDataTypes::Msg2Judge::Msg2Judge() : NN1(0,0), NN2(0,0), zero_offset(0) {
     this->NN1_id = 0;
     this->NN2_id = 0;
     this->rounds_limit = 0;
 }
 
-NewDataTypes::Msg2Judge::Msg2Judge(int NN1_id, NeuralNetwork NN1,int NN2_id, NeuralNetwork NN2, const int rounds_limit):
-        NN1_id(NN1_id), NN1(std::move(NN1)),
-        NN2_id(NN2_id), NN2(std::move(NN2)),
-        rounds_limit((rounds_limit)) {};
+NewDataTypes::Msg2Judge::Msg2Judge(
+    const int NN1_id, const NeuralNetwork& NN1,
+    const int NN2_id, const NeuralNetwork& NN2,
+    const int rounds_limit, const int zero_offset) :
+        NN1_id(NN1_id), NN1(NN1),
+        NN2_id(NN2_id), NN2(NN2),
+        rounds_limit(rounds_limit),
+        zero_offset(zero_offset) {};
 
 std::string NewDataTypes::Msg2Judge::to_string() const {
     std::string msg = "\nNeural network 1:\n\tID: " + std::to_string(this->NN1_id)
@@ -112,7 +113,7 @@ std::string NewDataTypes::Msg2Judge::to_string() const {
 }
 
 void NewDataTypes::PrisonerBundle::print() const {
-    std::cout << "Prisoners Bundle:\n\tNN:\n"<< NN.to_string() << std::endl <<
+    std::cout << "Prisoners Bundle:\n\tNN:\n"<< NN->to_string() << std::endl <<
         "run_game_sem: " << run_game_sem << std::endl <<
         "start_game_sem: " << start_game_sem << std::endl <<
         "response_ready_sem: " << response_ready << std::endl <<

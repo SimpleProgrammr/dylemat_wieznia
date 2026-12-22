@@ -2,7 +2,7 @@
 // Created by Elmo on 12/1/26.
 //
 #pragma once
-#include <iomanip>
+
 #include <semaphore.h>
 #include <mqueue.h>
 #include <sys/wait.h>
@@ -11,7 +11,6 @@
 #include "../misc/NewDataTypes.h"
 #include "../misc/Generators.h"
 #include "../misc/Intercoms.h"
-#include "../misc/NewDataTypes.h"
 
 
 using namespace std;
@@ -20,6 +19,18 @@ template<typename T>
 std::pair<T,T> operator+( std::pair<T,T> L, std::pair<T,T> R) {
 
     return {L.first + R.first, L.second + R.second};
+}
+
+inline void print_sem_value(sem_t* sem, const std::string &sem_name = "") {
+    int v = -1;
+    sem_getvalue(sem, &v);
+    if (v == -1) perror("print_sem_value (sem_getvalue)");
+    else{
+        if (sem_name.empty())
+            cout << "Semaphore " << sem << " value: " << v << endl;
+        else
+            cout << "Semaphore " << sem_name << " value: " << v << endl;
+    }
 }
 
 namespace judge {
@@ -31,16 +42,15 @@ namespace judge {
      * pipe_out
      * judge <- | rcv_out ----- snd_out | <- prisoner
     */
-    [[nodiscard]] static int launch_prisoner(NewDataTypes::PrisonerBundle &pb) {
+    [[nodiscard]] static int launch_prisoner(const NewDataTypes::PrisonerBundle &pb) {
         // Prisoner start
-        return 0;
         const auto pid = fork();
         switch ( pid) {
             case 0:
-
-                cout << "KID > " << getpid() << " < "<< std::endl;
+                //cout << "KID > " << getpid() << " < "<< std::endl;
                 cout.flush();
-                prisoner::run(pb );
+                prisoner::run(pb);
+                //cout << "KID > " << getpid() << " < EXIT"<< std::endl;
                 exit(0);
             case -1:
                 // Fork() error handling
@@ -60,8 +70,19 @@ namespace judge {
         NewDataTypes::Msg2Judge msg{};
         uint msg_priority;
         mq_receive(judges_line, reinterpret_cast<char *>(&msg),sizeof(msg),&msg_priority);
-        cout << "Judge pid: " << getpid() << " started\nReceived: " <<  msg.to_string() << endl;
+        cout << "Judge pid: " << getpid() << " started\nReceived: " << msg.to_string() <<endl;
+        std::cout << "Input weights 1\n";
+        //msg.NN1.in2hidden_weights.weights.print();
 
+        std::cout << "Hidden weights 1\n";
+        //msg.NN1.hidden2out_weights.weights.print();
+
+
+        std::cout << "Input weights 2\n";
+        //msg.NN2.in2hidden_weights.weights.print();
+
+        std::cout << "Hidden weights 2\n";
+        //msg.NN2.hidden2out_weights.weights.print();
 
 
         // Prepare IPC
@@ -77,32 +98,39 @@ namespace judge {
         auto p1_response_flag_sem = ic.open_sem((name+"_p1_response_flag").c_str(),0);
         auto p2_response_flag_sem = ic.open_sem((name+"_p2_response_flag").c_str(),0);
 
-        cout << "Semaphores ready\n" ;
+        //cout << "Semaphores ready\n" ;
 
         std::pair<int, int> scores = {0,0};
+        //cout << "Scores ready\n" ;
         std::pair<int, int> responses = {false,false};
+        //cout << "Responses ready\n" ;
         std::pair<int, int> last_round_result = {0,0};
+        //cout << "Rounds ready\n" ;
+
 
         // Pipes
         auto p1_pipe = "/dev/shm/"+ name + "_p1_pipe";
         ic.mkpipe(p1_pipe.c_str());
+        //cout << "Pipe1 ready\n" ;
         auto p2_pipe = ("/dev/shm/"+name + "_p2_pipe");
         ic.mkpipe(p2_pipe.c_str());
+        //cout << "Pipe2 ready\n" ;
 
 
         // Preparing prisoners bundles
         NewDataTypes::PrisonerBundle pb1{
-            .NN = msg.NN1,
+            .NN = &msg.NN1,
             .run_game_sem = run_game_sem,
             .start_game_sem = p1_sem,
             .response_ready = response_ready_sem,
             .response_flag = p1_response_flag_sem,
             .pipe_name = p1_pipe.c_str()
             };
-        pb1.print();
+        //cout << "Bundle1 ready\n" ;
+        //pb1.print();
 
         NewDataTypes::PrisonerBundle pb2{
-            .NN = msg.NN1,
+            .NN = &msg.NN2,
             .run_game_sem = run_game_sem,
             .start_game_sem = p2_sem,
             .response_ready = response_ready_sem,
@@ -110,15 +138,26 @@ namespace judge {
             .pipe_name = p2_pipe.c_str()
             };
 
-        pb2.print();
-        cout << "Bundles ready\n" ;
-/*
+        //pb2.print();
+        //cout << "Bundle2 ready\n" ;
+
         // Launching prisoners
-        //int p1_pid = launch_prisoner(pb1);
+        int p1_pid = launch_prisoner(pb1);
         int p1_status = -1;
         int p2_pid = launch_prisoner(pb2);
         int p2_status = -1;
-        cout << "Prisoners ready\n";
+        //cout << "Prisoners ready\n";
+
+        // Test if prisoners successfully launched
+        if (Intercoms::timed_wait_sem(response_ready_sem, 10) == -1 ||
+            Intercoms::timed_wait_sem(response_ready_sem, 10) == -1) {
+            if (errno == ETIMEDOUT) {
+                std::cerr << "Timed-out prisoner startup time" << std::endl;
+            }else {
+                perror("Judge::run (Intercoms::timed_wait_sem)");
+            }
+            exit(408);
+        }
 
         // Game run sections
         int p1p = open(p1_pipe.c_str(), O_WRONLY);
@@ -127,14 +166,18 @@ namespace judge {
             perror("open");
             exit(errno);
         }
+        //cout << "Pipe1 ready\n";
+
         int p2p = open(p2_pipe.c_str(), O_WRONLY);
         if (p2p < 0) {
             std::cerr << "Error opening pipe " << p2_pipe << std::endl;
             perror("open");
             exit(errno);
         }
+        //cout << "Pipe2 ready\n";
 
-        for ( int R = 0 ; R < msg.rounds_limit && false ; ++R) {
+
+        for ( int R = 0 ; R < msg.rounds_limit ; ++R) {
             pid_t r1 = waitpid(p1_pid, &p1_status, WNOHANG);
             pid_t r2 = waitpid(p2_pid, &p2_status, WNOHANG);
 
@@ -157,12 +200,12 @@ namespace judge {
 
 
             // Sending data to Prisoners
-            int value = last_round_result.first;
+            int value = last_round_result.first + msg.zero_offset;
             if (write(p1p, &value, sizeof(value)) != sizeof(value)) {
                 perror("write");
             }
             cout << "Packet1 sent\n" << value << endl;
-            value = last_round_result.second;
+            value = last_round_result.second + msg.zero_offset;
             if (write(p2p, &value, sizeof(value)) != sizeof(value)) {
                 perror("write");
             }
@@ -173,14 +216,15 @@ namespace judge {
             sem_post(p2_sem);
 
             // Double wait for response
-            sem_wait(response_ready_sem);
-            sem_wait(response_ready_sem);
+            Intercoms::timed_wait_sem(response_ready_sem);
+            Intercoms::timed_wait_sem(response_ready_sem);
 
-            //if (sem_getvalue(p1_response_flag_sem, &responses.first) == -1 ||
-            //    sem_getvalue(p2_response_flag_sem, &responses.second) == -1) {
-            //    cerr << "Error occurred in response flag reading. Canceling this game..." << endl;
-            //    goto judges_end;
-            //}
+
+            if (sem_getvalue(p1_response_flag_sem, &responses.first) == -1 ||
+                sem_getvalue(p2_response_flag_sem, &responses.second) == -1) {
+                cerr << "Error occurred in response flag reading. Canceling this game..." << endl;
+                goto judges_end;
+            }
 
             // Prise distribution
             // 0 - defect
@@ -200,8 +244,12 @@ namespace judge {
 
             scores.first += last_round_result.first;
             scores.second += last_round_result.second;
+            //sleep(1);
         }
-        */
+
+
+        // Debug sleep for watching ipcs.
+        // sleep(1);
 
         sem_wait(sb_sem);
 
@@ -216,11 +264,22 @@ namespace judge {
 
         // Ending Judge process
     judges_end:
-        //close(p1p);
-        //close(p2p);
+        close(p1p);
+        close(p2p);
+        //print_sem_value(run_game_sem, "run_game_sem");
         sem_wait(run_game_sem);
+        //print_sem_value(run_game_sem, "run_game_sem");
+
+        //print_sem_value(p1_sem, "p1_sem");
         sem_post(p1_sem);
+        //print_sem_value(p1_sem, "p1_sem");
+
+        //print_sem_value(p2_sem, "p2_sem");
         sem_post(p2_sem);
+        //print_sem_value(p2_sem, "p2_sem");
+
+        wait(nullptr);
+        wait(nullptr);
         //sleep(1);
         gen.~Generators();
         ic.~Intercoms();
