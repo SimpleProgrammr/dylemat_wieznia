@@ -108,7 +108,10 @@ namespace judge {
     static void run(const mqd_t judges_line, long *scoreboard_ptr, sem_t* sb_sem, const int NN_in_run, const std::pair<int,int>* payouts, const vector<NewDataTypes::NeuralNetwork> &NN_collection ) {
 
         // Setup signal handler
-        set_handler_for_all_signals(ERROR_HANDLER);
+        struct sigaction sa {};
+        sa.sa_handler = on_stop;
+        for (const int s : {SIGINT, SIGTERM, SIGHUP}) sigaction(s, &sa, nullptr);
+        signal(SIGPIPE, SIG_IGN);
 
         // Receive a message
         NewDataTypes::Msg2Judge msg{};
@@ -240,6 +243,8 @@ namespace judge {
         };
 
         for ( int R = 0 ; R < msg.rounds_limit ; ++R) {
+            if (STOP) { ERR_CODE = 1; goto judges_end; }
+
             pid_t r1 = waitpid(p1_pid, &p1_status, WNOHANG);
             pid_t r2 = waitpid(p2_pid, &p2_status, WNOHANG);
 

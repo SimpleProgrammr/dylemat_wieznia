@@ -327,34 +327,15 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
 }
 
 
-
-static inline void ERROR_HANDLER(const int signal) {
-    std::cerr << "SIGNAL " << signal << " IN GAME MASTER " << getpid() << std::endl;
-
-    if (sem_trywait(SIG_SEM) == -1) {
-        //Signal is being processed by another thread. Ignore and wait for your demise
-        return;
-    }
-
-    kill(0, signal);
-    for (int i = 0 ; i < stoi(RUN_PROPERTIES["max-parallel-games"]);++i) {
-        if (wait(nullptr) == -1)
-            if (errno == ECHILD) {
-                break;
-            }else {
-                perror("ERROR_HANDLER (wait): ");
-                break;
-            }
-    }
-
-    RDGEN.~Generators();
+static void on_master_stop(const int sig) {
+    signal(sig, SIG_DFL);
     IC.~Intercoms();
-
-    exit(signal);
+    kill(0, sig);   // tylko master rozsyła sygnał
 }
 
 int main() {
-    set_handler_for_all_signals(ERROR_HANDLER);
+    for (const int s : {SIGINT, SIGTERM, SIGHUP})
+        signal(s, on_master_stop);
 
     read_properties_file();
 

@@ -4,6 +4,7 @@
 #include <complex>
 #include <signal.h>
 #include <semaphore.h>
+#include <sys/prctl.h>
 
 #include "Judge.h"
 #include "../misc/NewDataTypes.h"
@@ -26,37 +27,16 @@ void reset_vector(std::vector<T>& vec, const T value = 0) {
     }
 }
 
-
-inline int set_handler_for_all_signals(void handler (int))
-{
-    struct sigaction sa {};
-    sa.sa_handler = handler;
-    sigemptyset(&sa.sa_mask);
-    sa.sa_flags = SA_RESTART;
-
-    const std::set<int> exceptions = {SIGCHLD, SIGWINCH, SIGURG, SIGSTOP, SIGCONT,};
-
-    int installed = 0;
-    for (int sig = 1; sig < NSIG; ++sig) {
-        // Exceptions
-        if (exceptions.contains(sig))
-            continue;
-
-        // Fails with EINVAL for signals reserved by the C library.
-        if (sigaction(sig, &sa, nullptr) == 0)
-            ++installed;
-    }
-    return installed;
-}
+    inline volatile sig_atomic_t STOP = 0;
+    inline void on_stop(const int s) { STOP = s; }
 
 namespace prisoner {
-    inline void ERROR_HANDLER(const int signal) {
-        std::cerr << "SIGNAL " << signal << " IN PRISONER " << getpid() << std::endl;
-        exit(signal);
-    }
 
     inline void run(const NewDataTypes::PrisonerBundle &pb) {
-        set_handler_for_all_signals(ERROR_HANDLER);
+
+        prctl(PR_SET_PDEATHSIG, SIGTERM);   // giń razem z sędzią
+        for (const int s : {SIGINT, SIGTERM, SIGHUP}) signal(s, SIG_DFL);
+
         int game_sem_val = 0;
         const auto NN = pb.NN;
 
@@ -118,14 +98,15 @@ namespace prisoner {
             //std::cout << "KID << " << getpid() <<" < Input nodes size: [ " << NN->in2hidden_weights.height  << ", " << NN->in2hidden_weights.width << " ]\n";
             //std::cout << "KID << " << getpid() <<" < Hidden nodes size: [ " << NN->hidden2out_weights.height  << ", " << NN->hidden2out_weights.width << " ]\n";
 
-            auto weights = NN.in2hidden_weights;
+            auto in_weights = NN.in2hidden_weights;
+            auto out_weights = NN.hidden2out_weights;
 
             for (int in = 0; in < input_nodes.size(); in++) {
                 //std::cout << "KID << " << getpid() <<" < IN="<<in << "\n";
 
                 for (int hid = 0; hid < NN.hidden_nodes_count; ++hid) {
                     //std::cout << "KID << " << getpid() <<" < HID="<<hid << "\n";
-                    hidden_nodes[hid] += input_nodes[in] * weights[in][hid];
+                    hidden_nodes[hid] += input_nodes[in] * in_weights[in][hid];
                 }
             }
             //std::cout << "KID << " << getpid() <<" < Hidden nodes values: " << to_string(hidden_nodes)<<"\n";
@@ -136,7 +117,7 @@ namespace prisoner {
             double out_node = 0;
 
             for (int hid = 0; hid < NN.hidden_nodes_count; hid++) {
-                out_node += hidden_nodes[hid] * weights[hid][0];
+                out_node += hidden_nodes[hid] * out_weights[hid][0];
             }
             //std::cout << "KID > " << getpid() << " < Output node value: " << out_node << std::endl;
             //std::cout.flush();
