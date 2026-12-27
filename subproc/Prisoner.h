@@ -5,6 +5,7 @@
 #include <signal.h>
 #include <semaphore.h>
 
+#include "Judge.h"
 #include "../misc/NewDataTypes.h"
 #include "../misc/NewDataTypes.h"
 
@@ -25,8 +26,37 @@ void reset_vector(std::vector<T>& vec, const T value = 0) {
     }
 }
 
+
+inline int set_handler_for_all_signals(void handler (int))
+{
+    struct sigaction sa {};
+    sa.sa_handler = handler;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = SA_RESTART;
+
+    const std::set<int> exceptions = {SIGCHLD, SIGWINCH, SIGURG, SIGSTOP, SIGCONT,};
+
+    int installed = 0;
+    for (int sig = 1; sig < NSIG; ++sig) {
+        // Exceptions
+        if (exceptions.contains(sig))
+            continue;
+
+        // Fails with EINVAL for signals reserved by the C library.
+        if (sigaction(sig, &sa, nullptr) == 0)
+            ++installed;
+    }
+    return installed;
+}
+
 namespace prisoner {
+    inline void ERROR_HANDLER(const int signal) {
+        std::cerr << "SIGNAL " << signal << " IN PRISONER " << getpid() << std::endl;
+        exit(signal);
+    }
+
     inline void run(const NewDataTypes::PrisonerBundle &pb) {
+        set_handler_for_all_signals(ERROR_HANDLER);
         int game_sem_val = 0;
         const auto NN = pb.NN;
 

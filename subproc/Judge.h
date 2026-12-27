@@ -5,6 +5,7 @@
 
 #include <semaphore.h>
 #include <mqueue.h>
+#include <set>
 #include <sys/wait.h>
 
 #include "Prisoner.h"
@@ -32,8 +33,8 @@ inline void print_sem_value(sem_t* sem, const std::string &sem_name = "") {
             cout << "Semaphore " << sem_name << " value: " << v << endl;
     }
 }
-
 namespace judge {
+
     /* < PID, pipe_in, pipe_out >
      *
      * pipe_in
@@ -65,7 +66,50 @@ namespace judge {
         return pid;
     }
 
+    inline struct backup_pointers {
+        sem_t * run_game_sem;
+        sem_t * p1_sem;
+        sem_t * p2_sem;
+
+        int p1p;
+        int p2p;
+
+        Generators * gen;
+        Intercoms * ic;
+    } BP = {};
+
+    inline void ERROR_HANDLER(const int signal) {
+        std::cerr << "SIGNAL " << signal << " IN JUDGE " << getpid() << std::endl;
+
+        kill(0, signal);
+        wait(nullptr);
+        wait(nullptr);
+
+        sem_wait(BP.run_game_sem);
+        //print_sem_value(run_game_sem, "run_game_sem");
+
+        //print_sem_value(p1_sem, "p1_sem");
+        sem_post(BP.p1_sem);
+        //print_sem_value(p1_sem, "p1_sem");
+
+        //print_sem_value(p2_sem, "p2_sem");
+        sem_post(BP.p2_sem);
+        //print_sem_value(p2_sem, "p2_sem");
+        close(BP.p1p);
+        close(BP.p2p);
+        wait(nullptr);
+        wait(nullptr);
+        //sleep(1);
+        BP.gen->~Generators();
+        BP.ic->~Intercoms();
+        exit(signal);
+    }
+
     static void run(const mqd_t judges_line, long *scoreboard_ptr, sem_t* sb_sem, const int NN_in_run, const std::pair<int,int>* payouts, const vector<NewDataTypes::NeuralNetwork> &NN_collection ) {
+
+        // Setup signal handler
+        set_handler_for_all_signals(ERROR_HANDLER);
+
         // Receive a message
         NewDataTypes::Msg2Judge msg{};
         uint msg_priority;
@@ -91,8 +135,10 @@ namespace judge {
 
 
         // Prepare IPC
+        int ERR_CODE = 0;
         Generators gen{};
         Intercoms ic{};
+
         // Get unique Judge name
         const std::string name = gen.get_rand_string(8);
         // Semaphores
@@ -153,6 +199,8 @@ namespace judge {
         int p2_status = -1;
         //cout << "Prisoners ready\n";
 
+
+
         // Test if prisoners successfully launched
         if (Intercoms::timed_wait_sem(response_ready_sem, 10) == -1 ||
             Intercoms::timed_wait_sem(response_ready_sem, 10) == -1) {
@@ -181,6 +229,15 @@ namespace judge {
         }
         //cout << "Pipe2 ready\n";
 
+        BP = {
+            .run_game_sem = run_game_sem,
+            .p1_sem = p1_sem,
+            .p2_sem = p2_sem,
+            .p1p = p1p,
+            .p2p = p2p,
+            .gen = &gen,
+            .ic = &ic
+        };
 
         for ( int R = 0 ; R < msg.rounds_limit ; ++R) {
             pid_t r1 = waitpid(p1_pid, &p1_status, WNOHANG);
@@ -189,17 +246,16 @@ namespace judge {
             if (r1 < 0) std::perror("waitpid p1");
             if (r2 < 0) std::perror("waitpid p2");
 
-            auto report = [](const char* proc_name, const int proc_status) {
-                if (WIFEXITED(proc_status))
-                    std::printf("%s exited with %d\n", proc_name, WEXITSTATUS(proc_status));
-                else if (WIFSIGNALED(proc_status))
-                    std::printf("%s killed by signal %d\n", proc_name, WTERMSIG(proc_status));
-            };
 
             if (r1 > 0 || r2 > 0) {
-                if (r1 > 0) report("p1", p1_status);
-                if (r2 > 0) report("p2", p2_status);
-                std::cerr << "Canceling this game..." << std::endl;
+                if (r1 > 0) {
+                    ERR_CODE = p1_status;
+                }
+                if (r2 > 0) {
+                    ERR_CODE = p2_status;
+                }
+                std::cerr << "Canceling game ( pid: " <<getpid() << ") " << p1_pid << " vs "<< p2_pid << " -> code: " << ERR_CODE << std::endl;
+
                 goto judges_end;
             }
 
@@ -228,6 +284,7 @@ namespace judge {
             if (sem_getvalue(p1_response_flag_sem, &responses.first) == -1 ||
                 sem_getvalue(p2_response_flag_sem, &responses.second) == -1) {
                 cerr << "Error occurred in response flag reading. Canceling this game..." << endl;
+                ERR_CODE = 403;
                 goto judges_end;
             }
 
@@ -249,7 +306,8 @@ namespace judge {
 
             scores.first += last_round_result.first;
             scores.second += last_round_result.second;
-            //sleep(1);
+            //cout << "NEXT " << scores.first << ',' << scores.second << endl;
+            sleep(5);
         }
 
 
@@ -269,8 +327,7 @@ namespace judge {
 
         // Ending Judge process
     judges_end:
-        close(p1p);
-        close(p2p);
+
         //print_sem_value(run_game_sem, "run_game_sem");
         sem_wait(run_game_sem);
         //print_sem_value(run_game_sem, "run_game_sem");
@@ -282,13 +339,15 @@ namespace judge {
         //print_sem_value(p2_sem, "p2_sem");
         sem_post(p2_sem);
         //print_sem_value(p2_sem, "p2_sem");
-
+        close(p1p);
+        close(p2p);
         wait(nullptr);
         wait(nullptr);
         //sleep(1);
         gen.~Generators();
         ic.~Intercoms();
-        exit(0);
+        //cerr << "Judge " << getpid() << " completed with code " << ERR_CODE << endl;
+        exit(ERR_CODE);
 
     }
 }

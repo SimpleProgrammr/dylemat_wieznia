@@ -52,6 +52,8 @@ static int ZERO_OFFSET;
     static sem_t * SB_SEM;
 // Judges Message Line
     static mqd_t JUDGES_LINE;
+// Signal Handler -- if it is 0 signal is being processed at that moment
+    static auto SIG_SEM = IC.open_sem("/sig_handler", 1);
 
 static void read_payout_table() {
     std::ifstream file("./config/payout_table.txt");
@@ -181,10 +183,12 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
         // Taking dead processes exit codes along keeping limit
         if (sem_trywait(proc_limiter) == -1) {
             int res = 0;
-            wait(&res);
+            const int pid = wait(&res);
 
-            if (res != 0 )
+            if (res != 0 ) {
+                cerr << "Judge pid: " << pid << " ended with code " << res << endl;
                 failed_games_counter++;
+            }
 
             sem_post(proc_limiter);
             i--;
@@ -224,6 +228,8 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
         const int pid = wait(&res);
         if ( pid == -1 && errno != ECHILD) {
             perror("wait (awaiting end of judges)"); // real error, not just "no children"
+        }else if ( pid == -1) {
+            break;
         }
         if (res != 0 ) {
             cerr << "Judge pid: " << pid << " ended with code " << res << endl;
@@ -232,33 +238,31 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
         sem_post(proc_limiter);
     }
 
+    sem_wait(SB_SEM);
+    printArray(SHM_SCOREBOARD_ARR, NN_in_run*NN_in_run, NN_in_run);
+    sem_post(SB_SEM);
     //Rerun section
 
-    if (failed_games_counter > 0) {
-        // Collecting failed runs for rerun (1 rerun attempt)
-        sem_wait(SB_SEM);
-        cerr << "Retrying failed games\n";
-        printArray(SHM_SCOREBOARD_ARR, NN_in_run*NN_in_run, NN_in_run);
-        auto list_to_rerun = vector< std::pair<int,int> >();
-        for (int i = 0; i < NN_in_run; ++i) {
-            for (int j = 0; j < NN_in_run; ++j) {
-                if (SHM_SCOREBOARD_ARR[NN_in_run*i+j] == -1) {
-                    list_to_rerun.emplace_back(i,j);
-                }
-                if (i == j)
-                    break;
+
+
+    // Collecting failed runs for rerun (1 rerun attempt)
+    sem_wait(SB_SEM);
+
+    printArray(SHM_SCOREBOARD_ARR, NN_in_run*NN_in_run, NN_in_run);
+    auto list_to_rerun = vector< std::pair<int,int> >();
+    for (int i = 0; i < NN_in_run; ++i) {
+        for (int j = 0; j < NN_in_run; ++j) {
+            if (SHM_SCOREBOARD_ARR[NN_in_run*i+j] == -1) {
+                list_to_rerun.emplace_back(i,j);
             }
+            if (i == j)
+                break;
         }
-        if (failed_games_counter < list_to_rerun.size()) {
-            cerr << "Unknown difference in failed processes. Exiting...";
-            kill(0, SIGTERM);
-            RDGEN.~Generators();
-            IC.~Intercoms();
-            exit(-1);
-        }
+    }
 
-        sem_post(SB_SEM);
-
+    sem_post(SB_SEM);
+    if (!list_to_rerun.empty()) {
+        cerr << "Retrying failed games\n";
         // Rerunning failed games
         for (int i  = 0 ; i < list_to_rerun.size(); i++) {
             // Keeping games limit
@@ -281,6 +285,7 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
             }
 
             // Forking processes outside main thread ( for speed )
+            cout << "Rerun between id " << list_to_rerun[i].first << " and id " << list_to_rerun[i].second << endl;
             if (const auto f = fork(); f == 0) {
                 IC.doom();
                 judge::run(JUDGES_LINE, SHM_SCOREBOARD_ARR, SB_SEM, NN_in_run, PAYOUT_TABLE, NN_collection);
@@ -302,22 +307,55 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
                 mq_send(JUDGES_LINE, reinterpret_cast<const char *>(&msg),sizeof(msg),1);
 
                 int res = 0;
-                wait(&res);
-                if (res != 0 ) {
+                wait(nullptr);
+            }
+        }
+        sem_wait(SB_SEM);
+        SCOREBOARD.import_from_1D_array(SHM_SCOREBOARD_ARR, NN_in_run * NN_in_run);
+        sem_post(SB_SEM);
+        for (const auto &v : SCOREBOARD) {
+            for ( const auto &c : v) {
+                if (c == -1) {
                     cerr << "Rerun process failed the task. Exiting...\n";
-
-                    kill(0, SIGTERM);
                     RDGEN.~Generators();
                     IC.~Intercoms();
-                    exit(res);
+                    exit(303);
                 }
             }
         }
     }
+}
 
+
+
+static inline void ERROR_HANDLER(const int signal) {
+    std::cerr << "SIGNAL " << signal << " IN GAME MASTER " << getpid() << std::endl;
+
+    if (sem_trywait(SIG_SEM) == -1) {
+        //Signal is being processed by another thread. Ignore and wait for your demise
+        return;
+    }
+
+    kill(0, signal);
+    for (int i = 0 ; i < stoi(RUN_PROPERTIES["max-parallel-games"]);++i) {
+        if (wait(nullptr) == -1)
+            if (errno == ECHILD) {
+                break;
+            }else {
+                perror("ERROR_HANDLER (wait): ");
+                break;
+            }
+    }
+
+    RDGEN.~Generators();
+    IC.~Intercoms();
+
+    exit(signal);
 }
 
 int main() {
+    set_handler_for_all_signals(ERROR_HANDLER);
+
     read_properties_file();
 
     read_payout_table();
@@ -364,10 +402,9 @@ int main() {
                 if (r == -1) {
                     perror("mq_send");
                 }
-                //cout << "Message with id: ( "<< i << ", " << j <<" ) sent with code: " << r <<endl;
                 mq_attr attr{};
                 mq_getattr(JUDGES_LINE, &attr);
-                //cout << "Msgs in queue: " << attr.mq_curmsgs << endl;
+
                 if ( i == j)
                     break;
             }
@@ -376,14 +413,14 @@ int main() {
             dispatcher.join();
 
         SCOREBOARD.import_from_1D_array(SHM_SCOREBOARD_ARR, SCOREBOARD.width*SCOREBOARD.height);
-        //SCOREBOARD.print();
+        SCOREBOARD.print();
 
         std::pair<int, long> winner{0,0};
 
         int i = 0;
         for (auto &v: SCOREBOARD) {
 
-            long sum = std::accumulate(
+            const long sum = std::accumulate(
                    v.begin(),
                    v.end(),
                    0L);
