@@ -65,24 +65,29 @@ namespace judge {
         return pid;
     }
 
-    static void run(const mqd_t judges_line, long *scoreboard_ptr, sem_t* sb_sem, const int NN_in_run, const std::pair<int,int>* payouts ) {
+    static void run(const mqd_t judges_line, long *scoreboard_ptr, sem_t* sb_sem, const int NN_in_run, const std::pair<int,int>* payouts, const vector<NewDataTypes::NeuralNetwork> &NN_collection ) {
         // Receive a message
         NewDataTypes::Msg2Judge msg{};
         uint msg_priority;
         mq_receive(judges_line, reinterpret_cast<char *>(&msg),sizeof(msg),&msg_priority);
+
+        const auto &NN1 = NN_collection[msg.NN1_id];
+        const auto &NN2 = NN_collection[msg.NN2_id];
+
+
         cout << "Judge pid: " << getpid() << " started\nReceived: " << msg.to_string() <<endl;
         std::cout << "Input weights 1\n";
-        //msg.NN1.in2hidden_weights.weights.print();
+        NN1.in2hidden_weights.weights.print();
 
         std::cout << "Hidden weights 1\n";
-        //msg.NN1.hidden2out_weights.weights.print();
+        NN1.hidden2out_weights.weights.print();
 
 
         std::cout << "Input weights 2\n";
-        //msg.NN2.in2hidden_weights.weights.print();
+        NN2.in2hidden_weights.weights.print();
 
         std::cout << "Hidden weights 2\n";
-        //msg.NN2.hidden2out_weights.weights.print();
+        NN2.hidden2out_weights.weights.print();
 
 
         // Prepare IPC
@@ -119,7 +124,7 @@ namespace judge {
 
         // Preparing prisoners bundles
         NewDataTypes::PrisonerBundle pb1{
-            .NN = &msg.NN1,
+            .NN = NN1,
             .run_game_sem = run_game_sem,
             .start_game_sem = p1_sem,
             .response_ready = response_ready_sem,
@@ -130,7 +135,7 @@ namespace judge {
         //pb1.print();
 
         NewDataTypes::PrisonerBundle pb2{
-            .NN = &msg.NN2,
+            .NN = NN2,
             .run_game_sem = run_game_sem,
             .start_game_sem = p2_sem,
             .response_ready = response_ready_sem,

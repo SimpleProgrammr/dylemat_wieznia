@@ -181,7 +181,7 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
         // Judges process launching
         if (const auto f= fork(); f == 0) {
 
-            judge::run(JUDGES_LINE, SHM_SCOREBOARD_ARR, SB_SEM, NN_in_run, PAYOUT_TABLE);
+            judge::run(JUDGES_LINE, SHM_SCOREBOARD_ARR, SB_SEM, NN_in_run, PAYOUT_TABLE, NN_collection);
 
         }
         else if (f == -1){
@@ -333,7 +333,7 @@ int main() {
         // Sending packets to judges
         for (int i = 0; i < NN_in_run; ++i) {
             for (int j = 0; j < NN_in_run; ++j) {
-                NewDataTypes::Msg2Judge msg(i, NN_collection[i] ,j, NN_collection[j] ,ROUNDS, ZERO_OFFSET);
+                NewDataTypes::Msg2Judge msg(i,j, ROUNDS, ZERO_OFFSET);
                 int r = mq_send(JUDGES_LINE, reinterpret_cast<const char *>(&msg),sizeof(msg),1);
                 if (r == -1) {
                     perror("mq_send");

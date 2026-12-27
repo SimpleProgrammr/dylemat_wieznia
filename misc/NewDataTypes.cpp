@@ -6,7 +6,7 @@
 #include "NewDataTypes.h"
 #include "Generators.h"
 
-NewDataTypes::Weights::Weights(int h , int w) : width(w), height(h) {
+NewDataTypes::Weights::Weights(const int h , const int w) : width(w), height(h) {
     weights = Array2D<double>(height  , width);
 }
 
@@ -88,38 +88,35 @@ std::string NewDataTypes::NeuralNetwork::to_string() const {
     return msg;
 }
 
-NewDataTypes::Msg2Judge::Msg2Judge() : NN1(0,0), NN2(0,0), zero_offset(0) {
+NewDataTypes::Msg2Judge::Msg2Judge() : zero_offset(0) {
     this->NN1_id = 0;
     this->NN2_id = 0;
     this->rounds_limit = 0;
 }
 
 NewDataTypes::Msg2Judge::Msg2Judge(
-    const int NN1_id, const NeuralNetwork& NN1,
-    const int NN2_id, const NeuralNetwork& NN2,
+    const int NN1_id,
+    const int NN2_id,
     const int rounds_limit, const int zero_offset) :
-        NN1_id(NN1_id), NN1(NN1),
-        NN2_id(NN2_id), NN2(NN2),
+        NN1_id(NN1_id),
+        NN2_id(NN2_id),
         rounds_limit(rounds_limit),
         zero_offset(zero_offset) {};
 
 std::string NewDataTypes::Msg2Judge::to_string() const {
-    std::string msg = "\nNeural network 1:\n\tID: " + std::to_string(this->NN1_id)
-                           + "\n" + this->NN1.to_string() +
-                      "\nNeural network 2:\n\tID: " + std::to_string(this->NN2_id)
-                           + "\n" + this->NN2.to_string() +
+    std::string msg = "\nNeural network 1:\n\tID: " + std::to_string(this->NN1_id)+
+                      "\nNeural network 2:\n\tID: " + std::to_string(this->NN2_id)+
                       "\nRounds limit: " + std::to_string(this->rounds_limit) + "\n\n";
     return msg;
 }
 
 void NewDataTypes::PrisonerBundle::print() const {
-    std::cout << "Prisoners Bundle:\n\tNN:\n"<< NN->to_string() << std::endl <<
+    std::cout << "Prisoners Bundle:\n\tNN:\n"<< NN.to_string() << std::endl <<
         "run_game_sem: " << run_game_sem << std::endl <<
         "start_game_sem: " << start_game_sem << std::endl <<
         "response_ready_sem: " << response_ready << std::endl <<
         "response_flag_sem: " << response_flag << std::endl <<
         "Pipe name: " << pipe_name << std::endl << std::endl;
-
 }
 
 

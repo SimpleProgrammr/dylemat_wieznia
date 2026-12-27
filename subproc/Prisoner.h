@@ -47,8 +47,8 @@ namespace prisoner {
             exit(errno);
         }
 
-        std::vector<double> input_nodes(pb.NN->input_nodes_count);
-        std::vector<double> hidden_nodes(pb.NN->hidden_nodes_count);
+        std::vector<double> input_nodes(pb.NN.input_nodes_count);
+        std::vector<double> hidden_nodes(pb.NN.hidden_nodes_count);
 
 
 
@@ -88,12 +88,14 @@ namespace prisoner {
             //std::cout << "KID << " << getpid() <<" < Input nodes size: [ " << NN->in2hidden_weights.height  << ", " << NN->in2hidden_weights.width << " ]\n";
             //std::cout << "KID << " << getpid() <<" < Hidden nodes size: [ " << NN->hidden2out_weights.height  << ", " << NN->hidden2out_weights.width << " ]\n";
 
+            auto weights = NN.in2hidden_weights;
+
             for (int in = 0; in < input_nodes.size(); in++) {
                 std::cout << "KID << " << getpid() <<" < IN="<<in << "\n";
 
-                for (int hid = 0; hid < NN->hidden_nodes_count; ++hid) {
+                for (int hid = 0; hid < NN.hidden_nodes_count; ++hid) {
                     //std::cout << "KID << " << getpid() <<" < HID="<<hid << "\n";
-                    hidden_nodes[hid] += input_nodes[in] * NN->in2hidden_weights[in][hid];
+                    hidden_nodes[hid] += input_nodes[in] * weights[in][hid];
                 }
             }
             std::cout << "KID << " << getpid() <<" < Hidden nodes values: " << to_string(hidden_nodes)<<"\n";
@@ -103,8 +105,8 @@ namespace prisoner {
             // Calculating output
             double out_node = 0;
 
-            for (int hid = 0; hid < NN->hidden_nodes_count; hid++) {
-                out_node += hidden_nodes[hid] * NN->hidden2out_weights[hid][0];
+            for (int hid = 0; hid < NN.hidden_nodes_count; hid++) {
+                out_node += hidden_nodes[hid] * weights[hid][0];
             }
             std::cout << "KID > " << getpid() << " < Output node value: " << out_node << std::endl;
             std::cout.flush();

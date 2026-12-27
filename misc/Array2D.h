@@ -37,7 +37,7 @@ public:
         data[h][w] = val;
     }
 
-    void print(const std::string &delimiter = ", ", const std::string &lineDelimiter = "\n") {
+    void print(const std::string &delimiter = ", ", const std::string &lineDelimiter = "\n") const {
         for (auto line : data) {
             for ( auto cell : line) {
                 std::cout << cell << delimiter;
@@ -76,7 +76,7 @@ public:
         data = other;
         return *this;
     }
-    std::vector<T>& operator[](const int x) {
+    std::vector<T>& operator[](const int x){
         return data[x];
     }
 
