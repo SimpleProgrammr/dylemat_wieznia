@@ -190,6 +190,7 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
         // Judges process launching
         if (const auto f= fork(); f == 0) {
 
+            IC.doom();
             judge::run(JUDGES_LINE, SHM_SCOREBOARD_ARR, SB_SEM, NN_in_run, PAYOUT_TABLE, NN_collection);
 
         }
