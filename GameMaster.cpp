@@ -96,6 +96,8 @@ static void read_properties_file() {
     if ( ifstream file("./config/run.properties"); !file.is_open()) {
         cerr << "Error opening file ./config/run.properties \nExiting...";
         kill(0, SIGTERM);
+        RDGEN.~Generators();
+        IC.~Intercoms();
         exit(404);
     }
 
@@ -152,6 +154,8 @@ static void set_limits() {
     if (rounds_max == -1 || rounds_min == -1 || GENERATIONS_LIMIT == -1) {
         cerr<< "Error in properties file. Exiting";
         perror("set_limits (stoi)");
+        RDGEN.~Generators();
+        IC.~Intercoms();
         exit(errno);
     }
 
@@ -202,6 +206,8 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
             error_counter++;
             if (error_counter > 3) {
                 kill(0, SIGTERM);
+                RDGEN.~Generators();
+                IC.~Intercoms();
                 exit(errno);
             }
             // Retry to launch subprocess
@@ -227,7 +233,7 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
     }
 
     //Rerun section
-    /*
+
     if (failed_games_counter > 0) {
         // Collecting failed runs for rerun (1 rerun attempt)
         sem_wait(SB_SEM);
@@ -246,6 +252,8 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
         if (failed_games_counter < list_to_rerun.size()) {
             cerr << "Unknown difference in failed processes. Exiting...";
             kill(0, SIGTERM);
+            RDGEN.~Generators();
+            IC.~Intercoms();
             exit(-1);
         }
 
@@ -262,6 +270,8 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
                 if (res != 0 ) {
                     cerr << "Rerun failed. Fix the environmental issues and try again\n";
                     kill(0, SIGTERM);
+                    RDGEN.~Generators();
+                    IC.~Intercoms();
                     exit(res);
                 }
 
@@ -272,33 +282,39 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
 
             // Forking processes outside main thread ( for speed )
             if (const auto f = fork(); f == 0) {
-                judge::run(JUDGES_LINE, SHM_SCOREBOARD_ARR, SB_SEM, NN_in_run, PAYOUT_TABLE);
-                exit(0);
+                IC.doom();
+                judge::run(JUDGES_LINE, SHM_SCOREBOARD_ARR, SB_SEM, NN_in_run, PAYOUT_TABLE, NN_collection);
             }
             else if (f==-1) {
                 perror("fork");
                 cerr << "Unable to create child process doing rerun"<<endl;
+
                 kill(0, SIGTERM);
+                RDGEN.~Generators();
+                IC.~Intercoms();
                 exit(errno);
             }
             else {
                 // Preparing msg for judge
                 const auto nn1_id = list_to_rerun[i].first;
                 const auto nn2_id = list_to_rerun[i].second;
-                NewDataTypes::Msg2Judge msg{nn1_id,NN_collection[nn1_id], nn2_id, NN_collection[nn2_id], ROUNDS };
+                NewDataTypes::Msg2Judge msg{nn1_id, nn2_id, ROUNDS , ZERO_OFFSET};
                 mq_send(JUDGES_LINE, reinterpret_cast<const char *>(&msg),sizeof(msg),1);
 
                 int res = 0;
                 wait(&res);
                 if (res != 0 ) {
                     cerr << "Rerun process failed the task. Exiting...\n";
+
                     kill(0, SIGTERM);
+                    RDGEN.~Generators();
+                    IC.~Intercoms();
                     exit(res);
                 }
             }
         }
     }
-    */
+
 }
 
 int main() {
