@@ -24,10 +24,10 @@ public:
     Intercoms() :semaphores(), message_queues() {};
 
     ~Intercoms() {
-        wipe();
+        close_all();
     };
 
-    void wipe() {
+    void close_all() {
         for (const auto& [ptr, name] : semaphores) {
             sem_close(ptr);
             sem_unlink(name.c_str());
