@@ -116,6 +116,15 @@ static void read_properties_file() {
     cout << "Loading completed\n";
 }
 
+static int get_max_mq_len() {
+    std::ifstream file("/proc/sys/fs/mqueue/msg_max");
+    int value = 0;
+    if (!(file >> value)) {
+        throw std::runtime_error("cannot read /proc/sys/fs/mqueue/msg_max");
+    }
+    return value;
+}
+
 static void prepare_ipc() {
     // Setting scoreboard
     SCOREBOARD = Array2D<long int>(stoi(RUN_PROPERTIES["prisoners-per-generation"]));
@@ -129,7 +138,7 @@ static void prepare_ipc() {
 
     // Setting up message queues
     mq_attr judges_line_attr{};
-    judges_line_attr.mq_maxmsg = stoi(RUN_PROPERTIES["max-parallel-games"]) + 1;
+    judges_line_attr.mq_maxmsg = min(stoi(RUN_PROPERTIES["max-parallel-games"]) + 1 , get_max_mq_len());
     judges_line_attr.mq_msgsize = sizeof(NewDataTypes::Msg2Judge);
     JUDGES_LINE = IC.open_mq("/judges-line", judges_line_attr);
 }
@@ -350,8 +359,7 @@ int main() {
             dispatcher.join();
 
         SCOREBOARD.import_from_1D_array(SHM_SCOREBOARD_ARR, SCOREBOARD.width*SCOREBOARD.height);
-        SCOREBOARD.print();
-
+        //SCOREBOARD.print();
 
         std::pair<int, long> winner{0,0};
 
@@ -368,7 +376,7 @@ int main() {
             }
             i++;
         }
-
+        cout << "Winner " << winner.first << " ( " << winner.second <<" )" << endl;
         TopOne = NN_collection[winner.first];
 
         curr_gen++;

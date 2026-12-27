@@ -75,19 +75,19 @@ namespace judge {
         const auto &NN2 = NN_collection[msg.NN2_id];
 
 
-        cout << "Judge pid: " << getpid() << " started\nReceived: " << msg.to_string() <<endl;
-        std::cout << "Input weights 1\n";
-        NN1.in2hidden_weights.weights.print();
+        //cout << "Judge pid: " << getpid() << " started\nReceived: " << msg.to_string() <<endl;
+        //std::cout << "Input weights 1\n";
+        //NN1.in2hidden_weights.weights.print();
 
-        std::cout << "Hidden weights 1\n";
-        NN1.hidden2out_weights.weights.print();
+        //std::cout << "Hidden weights 1\n";
+        //NN1.hidden2out_weights.weights.print();
 
 
-        std::cout << "Input weights 2\n";
-        NN2.in2hidden_weights.weights.print();
+        //std::cout << "Input weights 2\n";
+        //NN2.in2hidden_weights.weights.print();
 
-        std::cout << "Hidden weights 2\n";
-        NN2.hidden2out_weights.weights.print();
+        //std::cout << "Hidden weights 2\n";
+        //NN2.hidden2out_weights.weights.print();
 
 
         // Prepare IPC
@@ -209,12 +209,12 @@ namespace judge {
             if (write(p1p, &value, sizeof(value)) != sizeof(value)) {
                 perror("write");
             }
-            cout << "Packet1 sent\n" << value << endl;
+            //cout << "Packet1 sent\n" << value << endl;
             value = last_round_result.second + msg.zero_offset;
             if (write(p2p, &value, sizeof(value)) != sizeof(value)) {
                 perror("write");
             }
-            cout << "Packet2 sent\n" << value << endl;
+            //cout << "Packet2 sent\n" << value << endl;
 
             // Informing Prisoners that they can start counting
             sem_post(p1_sem);
@@ -258,7 +258,7 @@ namespace judge {
 
         sem_wait(sb_sem);
 
-        cout << " Game finished: < " << msg.NN1_id << " , " << msg.NN2_id << " >" << " :: < " << scores.first << " , " << scores.second << " >" << endl;
+        //cout << " Game finished: < " << msg.NN1_id << " , " << msg.NN2_id << " >" << " :: < " << scores.first << " , " << scores.second << " >" << endl;
         scoreboard_ptr[msg.NN1_id * NN_in_run + msg.NN2_id] = scores.first  ;
         if (msg.NN1_id != msg.NN2_id)
             scoreboard_ptr[msg.NN2_id * NN_in_run + msg.NN1_id] = scores.second ;

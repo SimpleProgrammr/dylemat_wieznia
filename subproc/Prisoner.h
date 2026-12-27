@@ -65,7 +65,7 @@ namespace prisoner {
 
 
 
-            std::cout.flush();
+            //std::cout.flush();
 
 
             //std::cout << "Entering math section\n";
@@ -75,8 +75,8 @@ namespace prisoner {
                 input_nodes[i] = input_nodes[i - 1];
             }
             if (!input_nodes.empty()) input_nodes[0] = value;
-            std::cout << "KID << " << getpid() <<" < Input nodes shifted" << to_string(input_nodes)<<"\n";
-            std::cout.flush();
+            //std::cout << "KID << " << getpid() <<" < Input nodes shifted" << to_string(input_nodes)<<"\n";
+           // std::cout.flush();
 
 
             // Calculating hidden nodes
@@ -91,15 +91,15 @@ namespace prisoner {
             auto weights = NN.in2hidden_weights;
 
             for (int in = 0; in < input_nodes.size(); in++) {
-                std::cout << "KID << " << getpid() <<" < IN="<<in << "\n";
+                //std::cout << "KID << " << getpid() <<" < IN="<<in << "\n";
 
                 for (int hid = 0; hid < NN.hidden_nodes_count; ++hid) {
                     //std::cout << "KID << " << getpid() <<" < HID="<<hid << "\n";
                     hidden_nodes[hid] += input_nodes[in] * weights[in][hid];
                 }
             }
-            std::cout << "KID << " << getpid() <<" < Hidden nodes values: " << to_string(hidden_nodes)<<"\n";
-            std::cout.flush();
+            //std::cout << "KID << " << getpid() <<" < Hidden nodes values: " << to_string(hidden_nodes)<<"\n";
+            //std::cout.flush();
 
 
             // Calculating output
@@ -108,8 +108,8 @@ namespace prisoner {
             for (int hid = 0; hid < NN.hidden_nodes_count; hid++) {
                 out_node += hidden_nodes[hid] * weights[hid][0];
             }
-            std::cout << "KID > " << getpid() << " < Output node value: " << out_node << std::endl;
-            std::cout.flush();
+            //std::cout << "KID > " << getpid() << " < Output node value: " << out_node << std::endl;
+            //std::cout.flush();
 
             // Sending response
             const int output = std::tanh(out_node) > 0;
@@ -129,7 +129,7 @@ namespace prisoner {
                     sem_wait(pb.response_flag);
                 }
             }
-            //std::cout << "KID " << getpid() << " SEND" << std::endl;
+            //std::cout << "KID " << getpid() << " SENT " << output << " ( " << out_node << " )" << std::endl;
             sem_post(pb.response_ready);
         }
         close(input_pipe);
