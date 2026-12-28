@@ -80,7 +80,7 @@ public:
         return data[x];
     }
 
-    void wipe(T value = 0) {
+    void wipe(T value = -1) {
         for (int i = 0; i < height; i++) {
             for (int j = 0; j < width; ++j) {
                 data[i][j] = value;
