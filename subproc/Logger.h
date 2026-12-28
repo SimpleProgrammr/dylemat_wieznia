@@ -20,9 +20,10 @@ inline vector<string> split(string txt, const string& str) {
 
     while (n != string::npos) {
         result.push_back(txt.substr(0, n));
-        txt.erase(0, n);
+        txt.erase(0, n+1);
         n = txt.find_first_of(str);
     }
+    result.push_back(txt);
     return result;
 }
 
