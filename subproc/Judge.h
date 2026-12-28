@@ -48,10 +48,10 @@ namespace judge {
         const auto pid = fork();
         switch ( pid) {
             case 0:
-                //cout << "KID > " << getpid() << " < "<< std::endl;
+
                 cout.flush();
                 prisoner::run(pb);
-                //cout << "KID > " << getpid() << " < EXIT"<< std::endl;
+
                 exit(0);
             case -1:
                 // Fork() error handling
@@ -86,20 +86,16 @@ namespace judge {
         wait(nullptr);
 
         sem_wait(BP.run_game_sem);
-        //print_sem_value(run_game_sem, "run_game_sem");
 
-        //print_sem_value(p1_sem, "p1_sem");
         sem_post(BP.p1_sem);
-        //print_sem_value(p1_sem, "p1_sem");
 
-        //print_sem_value(p2_sem, "p2_sem");
         sem_post(BP.p2_sem);
-        //print_sem_value(p2_sem, "p2_sem");
+
         close(BP.p1p);
         close(BP.p2p);
         wait(nullptr);
         wait(nullptr);
-        //sleep(1);
+
         BP.gen->~Generators();
         BP.ic->~Intercoms();
         exit(signal);
