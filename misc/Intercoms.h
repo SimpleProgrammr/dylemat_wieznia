@@ -1,7 +1,6 @@
 
 #pragma once
 #include <list>
-#include <csignal>
 #include <iomanip>
 #include <iostream>
 #include <map>
@@ -60,7 +59,7 @@ public:
     [[nodiscard]] sem_t* open_sem(const char * name, const unsigned int value, const int flags = O_CREAT, const mode_t perm = 0600) {
 
 
-        auto sem = SEM_FAILED;
+        sem_t * sem;
 
         do {
             if (flags & O_CREAT) {
