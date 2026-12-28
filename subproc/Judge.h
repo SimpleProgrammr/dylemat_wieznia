@@ -122,21 +122,6 @@ namespace judge {
         const auto &NN2 = NN_collection[msg.NN2_id];
 
 
-        //cout << "Judge pid: " << getpid() << " started\nReceived: " << msg.to_string() <<endl;
-        //std::cout << "Input weights 1\n";
-        //NN1.in2hidden_weights.weights.print();
-
-        //std::cout << "Hidden weights 1\n";
-        //NN1.hidden2out_weights.weights.print();
-
-
-        //std::cout << "Input weights 2\n";
-        //NN2.in2hidden_weights.weights.print();
-
-        //std::cout << "Hidden weights 2\n";
-        //NN2.hidden2out_weights.weights.print();
-
-
         // Prepare IPC
         int ERR_CODE = 0;
         Generators gen{};
