@@ -1,6 +1,7 @@
 #include <iostream>
 #include <random>
 #include <algorithm>
+#include <cstring>
 #include <signal.h>
 #include <fstream>
 #include <future>
@@ -8,6 +9,7 @@
 #include <unistd.h>
 #include <mqueue.h>
 #include <thread>
+#include <filesystem>
 #include <sys/wait.h>
 
 #include "opensource-lib/cpp-properties/PropertiesParser.h"
@@ -333,7 +335,8 @@ static void on_master_stop(const int sig) {
     kill(0, sig);   // tylko master rozsyła sygnał
 }
 
-int main() {
+int main(int argc, char *argv[]) {
+
 
     for (const int s : {SIGINT, SIGTERM, SIGHUP, SIGFPE})
         signal(s, on_master_stop);
@@ -353,12 +356,59 @@ int main() {
 
     int curr_gen = 0;
 
-    // Generate first NN
+    // Get first NN
     NewDataTypes::NeuralNetwork TopOne(INPUT_NODES,HIDDEN_NODES);
-    TopOne.gen_all_weights(
-         stod(RUN_PROPERTIES["min-weight"]),
-        stod(RUN_PROPERTIES["max-weight"])
-        );
+    bool file_load_successfully = false;
+    if (argc == 3 && strcmp(argv[1], "-i") == 0) {
+        string file_name = argv[2];
+
+        ifstream savedNN(file_name);
+        if (savedNN.is_open()) {
+            string line;
+            if (!(savedNN >> line)) {
+                goto File_Error;
+            }
+            auto vec = split(line, "/");
+            if (vec.size() == 2) {
+                if (stoi(vec[0]) == INPUT_NODES && stoi(vec[1]) == HIDDEN_NODES) {
+                    for (auto &v : TopOne.in2hidden_weights.weights) {
+                        for (auto &w : v) {
+                            if (!(savedNN >> w)) {
+                                goto File_Error;
+                            }
+                        }
+                    }
+
+                    for (auto &v : TopOne.hidden2out_weights.weights) {
+                        for (auto &w : v) {
+                            if (!(savedNN >> w)) {
+                                goto File_Error;
+                            }
+                        }
+                    }
+                    file_load_successfully = true;
+                }
+            }
+        }
+        else {
+        File_Error:
+            TopOne.in2hidden_weights.weights.wipe(0);
+            TopOne.hidden2out_weights.weights.wipe(0);
+            cerr << "Unable to open or read file: " << argv[2] << endl;
+            perror("ifstream");
+            cerr.flush();
+            cout.flush();
+            sleep(10);
+        }
+    }
+
+
+    if (!file_load_successfully) {
+        TopOne.gen_all_weights(
+             stod(RUN_PROPERTIES["min-weight"]),
+            stod(RUN_PROPERTIES["max-weight"])
+            );
+    }
 
     while (curr_gen < GENERATIONS_LIMIT) {
         // Generate whole generation
@@ -411,6 +461,8 @@ int main() {
         SCOREBOARD.import_from_1D_array(SHM_SCOREBOARD_ARR, SCOREBOARD.width*SCOREBOARD.height);
         //SCOREBOARD.print();
 
+
+        // Getting best NN
         std::pair<int, long> winner{0,0};
 
         int i = 0;
@@ -432,9 +484,63 @@ int main() {
         curr_gen++;
         sleep(1);
     }
-    // TODO: Saving winner
 
-    //sleep(10);
+
+    // Saving winner
+
+    time_t timestamp;
+    time(&timestamp);
+
+    string save_file_name = ctime(&timestamp);
+    save_file_name.pop_back();
+    replace(save_file_name.begin(), save_file_name.end(), ' ', '-');
+    save_file_name += ".nn" ;
+
+    ofstream save(save_file_name.c_str());
+
+    if (save.is_open()) {
+        save.clear();
+
+        save << INPUT_NODES << "/" << HIDDEN_NODES << endl;
+        for (const auto &v : TopOne.in2hidden_weights.weights) {
+            for (const auto &c : v) {
+                if (!(save << c << " ")) {
+                    goto Saving_Error;
+                }
+            }
+            if(!(save << endl)){
+                goto Saving_Error;
+            }
+        }
+
+        for (const auto &v : TopOne.hidden2out_weights.weights) {
+            for (const auto &c : v) {
+                if (!(save << c << " ")) {
+                    goto Saving_Error;
+                }
+            }
+            if(!(save << endl)){
+                goto Saving_Error;
+            }
+        }
+
+
+    }else{
+
+    Saving_Error:
+        std::cerr << "Failed to save winner to file: " << save_file_name << std::endl;
+        perror("ofstream");
+
+        save.clear();
+        save.close();
+
+        namespace fs = std::filesystem;
+        if (fs::exists(save_file_name)) {
+            fs::remove(save_file_name);
+        }
+    }
+    save.close();
+    // Exit
     wait(nullptr);
     return 0;
 
