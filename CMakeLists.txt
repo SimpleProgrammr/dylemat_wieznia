@@ -24,5 +24,6 @@ add_executable(dylemat_wieznia GameMaster.cpp
 
         subproc/Judge.h
         subproc/Prisoner.h
+        subproc/Logger.h
 
 )

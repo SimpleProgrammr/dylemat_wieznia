@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <signal.h>
 #include <fstream>
+#include <future>
 #include <semaphore.h>
 #include <unistd.h>
 #include <mqueue.h>
@@ -14,6 +15,7 @@
 #include "misc/Generators.h"
 #include "misc/Intercoms.h"
 #include "subproc/Judge.h"
+#include "subproc/Logger.h"
 
 using namespace std;
 
@@ -52,8 +54,6 @@ static int ZERO_OFFSET;
     static sem_t * SB_SEM;
 // Judges Message Line
     static mqd_t JUDGES_LINE;
-// Signal Handler -- if it is 0 signal is being processed at that moment
-    static auto SIG_SEM = IC.open_sem("/sig_handler", 1);
 
 static void read_payout_table() {
     std::ifstream file("./config/payout_table.txt");
@@ -179,7 +179,8 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
     int failed_games_counter = 0;
 
     // Processes staring
-    for (int i = 0; i < NN_in_run*(NN_in_run+1)/2 ; i++) {
+    const int total_games = NN_in_run*(NN_in_run+1)/2;
+    for (int i = 0; i <  total_games; i++) {
         // Taking dead processes exit codes along keeping limit
         if (sem_trywait(proc_limiter) == -1) {
             int res = 0;
@@ -194,6 +195,7 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
             i--;
             continue;
         };
+        logger::log_scores(SB_SEM, SHM_SCOREBOARD_ARR,NN_in_run,i, total_games );
 
         // Judges process launching
         if (const auto f= fork(); f == 0) {
@@ -223,9 +225,11 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
     }
 
     // Awaiting all sub processes to end
-    for (int i = 0; i < stoi(RUN_PROPERTIES["max-parallel-games"]) ; i++) {
+
+    for (int i = 0; i < stoi(RUN_PROPERTIES["max-parallel-games"]); i++) {
         int res = 0;
         const int pid = wait(&res);
+        logger::log_scores(SB_SEM, SHM_SCOREBOARD_ARR,NN_in_run,i, total_games );
         if ( pid == -1 && errno != ECHILD) {
             perror("wait (awaiting end of judges)"); // real error, not just "no children"
         }else if ( pid == -1) {
@@ -239,16 +243,11 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
     }
 
     sem_wait(SB_SEM);
-    printArray(SHM_SCOREBOARD_ARR, NN_in_run*NN_in_run, NN_in_run);
-    sem_post(SB_SEM);
+    //printArray(SHM_SCOREBOARD_ARR, NN_in_run*NN_in_run, NN_in_run);
+
     //Rerun section
 
-
-
     // Collecting failed runs for rerun (1 rerun attempt)
-    sem_wait(SB_SEM);
-
-    printArray(SHM_SCOREBOARD_ARR, NN_in_run*NN_in_run, NN_in_run);
     auto list_to_rerun = vector< std::pair<int,int> >();
     for (int i = 0; i < NN_in_run; ++i) {
         for (int j = 0; j < NN_in_run; ++j) {
@@ -261,8 +260,10 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
     }
 
     sem_post(SB_SEM);
+
+
     if (!list_to_rerun.empty()) {
-        cerr << "Retrying failed games\n";
+        logger::log("[INF] > Retrying failed games");
         // Rerunning failed games
         for (int i  = 0 ; i < list_to_rerun.size(); i++) {
             // Keeping games limit
@@ -272,7 +273,7 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
 
                 // something brakes again whole run is being killed
                 if (res != 0 ) {
-                    cerr << "Rerun failed. Fix the environmental issues and try again\n";
+                    cerr << ("[ERR] Rerun failed. Fix the environmental issues and try again");
                     kill(0, SIGTERM);
                     RDGEN.~Generators();
                     IC.~Intercoms();
@@ -285,7 +286,8 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
             }
 
             // Forking processes outside main thread ( for speed )
-            cout << "Rerun between id " << list_to_rerun[i].first << " and id " << list_to_rerun[i].second << endl;
+            logger::log("[INF] > Rerun between id " + to_string(list_to_rerun[i].first) + " and id " + to_string(list_to_rerun[i].second));
+
             if (const auto f = fork(); f == 0) {
                 IC.doom();
                 judge::run(JUDGES_LINE, SHM_SCOREBOARD_ARR, SB_SEM, NN_in_run, PAYOUT_TABLE, NN_collection);
@@ -306,7 +308,6 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
                 NewDataTypes::Msg2Judge msg{nn1_id, nn2_id, ROUNDS , ZERO_OFFSET};
                 mq_send(JUDGES_LINE, reinterpret_cast<const char *>(&msg),sizeof(msg),1);
 
-                int res = 0;
                 wait(nullptr);
             }
         }
@@ -326,7 +327,6 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
     }
 }
 
-
 static void on_master_stop(const int sig) {
     signal(sig, SIG_DFL);
     IC.~Intercoms();
@@ -334,8 +334,10 @@ static void on_master_stop(const int sig) {
 }
 
 int main() {
-    for (const int s : {SIGINT, SIGTERM, SIGHUP})
+
+    for (const int s : {SIGINT, SIGTERM, SIGHUP, SIGFPE})
         signal(s, on_master_stop);
+    signal(SIGPIPE, SIG_IGN);
 
     read_properties_file();
 
@@ -362,6 +364,17 @@ int main() {
         // Generate whole generation
         NN_collection.clear();
         NN_collection.push_back(TopOne);
+
+
+        // Cleaning scoreboard
+        SCOREBOARD.wipe();
+        sem_wait(SB_SEM);
+        for (int i = 0; i < SCOREBOARD.width*SCOREBOARD.height; ++i) {
+            SHM_SCOREBOARD_ARR[i]=-1;
+        }
+        sem_post(SB_SEM);
+
+
         for (int i = 1; i < NN_in_run; ++i) {
             auto tmpNN = TopOne;
             tmpNN.apply_random_offset(
@@ -371,6 +384,8 @@ int main() {
             );
             NN_collection.push_back(tmpNN);
         }
+
+
 
         // Run Dispatcher
         thread dispatcher(judges_dispatcher, NN_collection, NN_in_run);
@@ -394,7 +409,7 @@ int main() {
             dispatcher.join();
 
         SCOREBOARD.import_from_1D_array(SHM_SCOREBOARD_ARR, SCOREBOARD.width*SCOREBOARD.height);
-        SCOREBOARD.print();
+        //SCOREBOARD.print();
 
         std::pair<int, long> winner{0,0};
 
@@ -411,12 +426,16 @@ int main() {
             }
             i++;
         }
-        cout << "Winner " << winner.first << " ( " << winner.second <<" )" << endl;
+        logger::log("[INF] Winner ID " + to_string(winner.first) + " ( " + to_string( winner.second) + " pts. )" );
         TopOne = NN_collection[winner.first];
 
         curr_gen++;
+        sleep(1);
     }
+    // TODO: Saving winner
+
     //sleep(10);
+    wait(nullptr);
     return 0;
 
 }
