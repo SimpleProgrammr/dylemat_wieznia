@@ -293,7 +293,7 @@ namespace judge {
             scores.first += last_round_result.first;
             scores.second += last_round_result.second;
             //cout << "NEXT " << scores.first << ',' << scores.second << endl;
-            sleep(5);
+            //sleep(5);
         }
 
 
@@ -314,25 +314,21 @@ namespace judge {
         // Ending Judge process
     judges_end:
 
-        //print_sem_value(run_game_sem, "run_game_sem");
         sem_wait(run_game_sem);
-        //print_sem_value(run_game_sem, "run_game_sem");
 
-        //print_sem_value(p1_sem, "p1_sem");
         sem_post(p1_sem);
-        //print_sem_value(p1_sem, "p1_sem");
 
-        //print_sem_value(p2_sem, "p2_sem");
         sem_post(p2_sem);
-        //print_sem_value(p2_sem, "p2_sem");
+
         close(p1p);
         close(p2p);
+
         wait(nullptr);
         wait(nullptr);
-        //sleep(1);
+
         gen.~Generators();
         ic.~Intercoms();
-        //cerr << "Judge " << getpid() << " completed with code " << ERR_CODE << endl;
+
         exit(ERR_CODE);
 
     }

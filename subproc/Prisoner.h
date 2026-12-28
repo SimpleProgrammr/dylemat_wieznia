@@ -6,8 +6,6 @@
 #include <semaphore.h>
 #include <sys/prctl.h>
 
-#include "Judge.h"
-#include "../misc/NewDataTypes.h"
 #include "../misc/NewDataTypes.h"
 
 template<typename T>
