@@ -26,7 +26,9 @@ void reset_vector(std::vector<T>& vec, const T value = 0) {
 }
 
     inline volatile sig_atomic_t STOP = 0;
-    inline void on_stop(const int s) { STOP = s; }
+    inline void on_stop(const int s) {
+        STOP = s;
+    }
 
 namespace prisoner {
 
