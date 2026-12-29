@@ -42,8 +42,9 @@ namespace logger {
     }
     static auto start_time = chrono::steady_clock::now();
 
-    static void log_scores( sem_t * sb_sem, long * SHM_SCOREBOARD_ARR, const int NN_in_games
-        , const int done_games, const int total_games, const int current_gen, const int total_gen) {
+    static void log_scores( sem_t * sb_sem, long * SHM_SCOREBOARD_ARR, const int NN_in_games,
+        const int done_games, const int total_games, const int current_gen, const int total_gen,
+        const int rounds_per_game) {
 
 
             Array2D<long> SCOREBOARD(NN_in_games, NN_in_games);
@@ -108,7 +109,7 @@ namespace logger {
             txt += "Time in this generation: " + to_string( duration_sec ).substr(0,static_cast<int>(log10(duration_ms) + 3)) + "s\t\t";
             //Adding run statistics
             const auto games_per_sec = static_cast<double>(done_games)/duration_sec;
-            txt += to_string(games_per_sec).substr(0,static_cast<int>(log10(games_per_sec) + 3) ) + " games/s\t\t";
+            txt += to_string(games_per_sec).substr(0,static_cast<int>(log10(games_per_sec) + 3) ) + " games/s ( " + to_string(rounds_per_game) + " round per game)\t\t";
 
             const auto eta = total_games/games_per_sec - duration_sec;
             txt += "ETA: " + to_string(static_cast<int>(eta)) + "s\n";
