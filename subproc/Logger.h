@@ -105,7 +105,7 @@ namespace logger {
             const auto duration = t_now - t_start;
             const auto duration_ms = duration/1000/1000;
             const long double duration_sec = static_cast<long double>(duration_ms)/1000.0;
-            txt += "Time spent: " + to_string( duration_sec ).substr(0,static_cast<int>(log10(duration_ms) + 3)) + "s\t\t";
+            txt += "Time in this generation: " + to_string( duration_sec ).substr(0,static_cast<int>(log10(duration_ms) + 3)) + "s\t\t";
             //Adding run statistics
             const auto games_per_sec = static_cast<double>(done_games)/duration_sec;
             txt += to_string(games_per_sec).substr(0,static_cast<int>(log10(games_per_sec) + 3) ) + " games/s\t\t";
