@@ -78,28 +78,6 @@ namespace judge {
         Intercoms * ic;
     } BP = {};
 
-    inline void ERROR_HANDLER(const int signal) {
-        std::cerr << "SIGNAL " << signal << " IN JUDGE " << getpid() << std::endl;
-
-        kill(0, signal);
-        wait(nullptr);
-        wait(nullptr);
-
-        sem_wait(BP.run_game_sem);
-
-        sem_post(BP.p1_sem);
-
-        sem_post(BP.p2_sem);
-
-        close(BP.p1p);
-        close(BP.p2p);
-        wait(nullptr);
-        wait(nullptr);
-
-        BP.gen->~Generators();
-        BP.ic->~Intercoms();
-        exit(signal);
-    }
 
     static void run(const mqd_t judges_line, long *scoreboard_ptr, sem_t* sb_sem,
                     const int NN_in_run, const std::pair<int,int>* payouts,
@@ -196,6 +174,8 @@ namespace judge {
             }else {
                 perror("Judge::run (Intercoms::timed_wait_sem)");
             }
+            gen.~Generators();
+            ic.~Intercoms();
             exit(408);
         }
 
@@ -204,6 +184,8 @@ namespace judge {
         if (p1p < 0) {
             std::cerr << "Error opening pipe " << p1_pipe << std::endl;
             perror("open");
+            gen.~Generators();
+            ic.~Intercoms();
             exit(errno);
         }
         //cout << "Pipe1 ready\n";
@@ -212,6 +194,8 @@ namespace judge {
         if (p2p < 0) {
             std::cerr << "Error opening pipe " << p2_pipe << std::endl;
             perror("open");
+            gen.~Generators();
+            ic.~Intercoms();
             exit(errno);
         }
         //cout << "Pipe2 ready\n";
