@@ -54,6 +54,7 @@ static int ZERO_OFFSET;
     static Array2D<long> SCOREBOARD;
     static long * SHM_SCOREBOARD_ARR;
     static sem_t * SB_SEM;
+    static int CURRENT_GENERATION=1;
 // Judges Message Line
     static mqd_t JUDGES_LINE;
 
@@ -182,6 +183,7 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
 
     // Processes staring
     const int total_games = NN_in_run*(NN_in_run+1)/2;
+    int finished_games_counter = 0;
     for (int i = 0; i <  total_games; i++) {
         // Taking dead processes exit codes along keeping limit
         if (sem_trywait(proc_limiter) == -1) {
@@ -194,10 +196,11 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
             }
 
             sem_post(proc_limiter);
+            finished_games_counter++;
             i--;
             continue;
         };
-        logger::log_scores(SB_SEM, SHM_SCOREBOARD_ARR,NN_in_run,i, total_games );
+        logger::log_scores(SB_SEM, SHM_SCOREBOARD_ARR,NN_in_run,finished_games_counter, total_games, CURRENT_GENERATION, GENERATIONS_LIMIT);
 
         // Judges process launching
         if (const auto f= fork(); f == 0) {
@@ -231,7 +234,7 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
     for (int i = 0; i < stoi(RUN_PROPERTIES["max-parallel-games"]); i++) {
         int res = 0;
         const int pid = wait(&res);
-        logger::log_scores(SB_SEM, SHM_SCOREBOARD_ARR,NN_in_run,i, total_games );
+
         if ( pid == -1 && errno != ECHILD) {
             perror("wait (awaiting end of judges)"); // real error, not just "no children"
         }else if ( pid == -1) {
@@ -241,6 +244,8 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
             cerr << "Judge pid: " << pid << " ended with code " << res << endl;
             failed_games_counter++;
         }
+        finished_games_counter++;
+        logger::log_scores(SB_SEM, SHM_SCOREBOARD_ARR,NN_in_run,finished_games_counter, total_games, CURRENT_GENERATION, GENERATIONS_LIMIT);
         sem_post(proc_limiter);
     }
 
@@ -262,7 +267,6 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
     }
 
     sem_post(SB_SEM);
-
 
     if (!list_to_rerun.empty()) {
         logger::log("[INF] > Retrying failed games");
@@ -289,6 +293,7 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
 
             // Forking processes outside main thread ( for speed )
             logger::log("[INF] > Rerun between id " + to_string(list_to_rerun[i].first) + " and id " + to_string(list_to_rerun[i].second));
+            logger::log_scores(SB_SEM, SHM_SCOREBOARD_ARR,NN_in_run,i, list_to_rerun.size(), CURRENT_GENERATION, GENERATIONS_LIMIT );
 
             if (const auto f = fork(); f == 0) {
                 IC.doom();
@@ -311,6 +316,7 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
                 mq_send(JUDGES_LINE, reinterpret_cast<const char *>(&msg),sizeof(msg),1);
 
                 wait(nullptr);
+
             }
         }
         sem_wait(SB_SEM);
@@ -354,7 +360,6 @@ int main(int argc, char *argv[]) {
     vector<NewDataTypes::NeuralNetwork> NN_collection;
     const int NN_in_run =stoi(RUN_PROPERTIES["prisoners-per-generation"]);
 
-    int curr_gen = 0;
 
     // Get first NN
     NewDataTypes::NeuralNetwork TopOne(INPUT_NODES,HIDDEN_NODES);
@@ -410,7 +415,7 @@ int main(int argc, char *argv[]) {
             );
     }
 
-    while (curr_gen < GENERATIONS_LIMIT) {
+    while (CURRENT_GENERATION <= GENERATIONS_LIMIT) {
         // Generate whole generation
         NN_collection.clear();
         NN_collection.push_back(TopOne);
@@ -481,7 +486,7 @@ int main(int argc, char *argv[]) {
         logger::log("[INF] Winner ID " + to_string(winner.first) + " ( " + to_string( winner.second) + " pts. )" );
         TopOne = NN_collection[winner.first];
 
-        curr_gen++;
+        CURRENT_GENERATION++;
         sleep(1);
     }
 

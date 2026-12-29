@@ -9,6 +9,11 @@
 
 using namespace std;
 
+
+static double round(const double val, const int precision) {
+    return static_cast<double>( static_cast<int>(val * pow(10, precision)) ) / pow(10, precision);
+}
+
 inline void cls() {
     // cout<< "\x1b[2J\x1b[H";
     system("clear");
@@ -27,8 +32,6 @@ inline vector<string> split(string txt, const string& str) {
     return result;
 }
 
-
-
 namespace logger {
     inline void log( const string& str, const string& color = "\033[32m") {
         cout << color << str << "\033[0m" << endl;
@@ -39,8 +42,8 @@ namespace logger {
     }
 
     static void log_scores( sem_t * sb_sem, long * SHM_SCOREBOARD_ARR, const int NN_in_games
-        , const int done_games, const int total_games) {
-
+        , const int done_games, const int total_games, const int current_gen, const int total_gen) {
+            static const auto start_time = chrono::steady_clock::now();
 
             Array2D<long> SCOREBOARD(NN_in_games, NN_in_games);
             vector<pair<int, long>> leaderboard;
@@ -66,20 +69,49 @@ namespace logger {
 
             // Printing section
             cls();
+            unsigned int leaderboard_index = 30;
 
+            // Setting up header
+            string txt = "Leaderboard ";
+            if (leaderboard_index > NN_in_games) {
+                leaderboard_index = NN_in_games;
+            }else {
+                txt += "(top " + to_string(leaderboard_index) + ")";
+            }
 
-            cout << "Leaderboard (top 30): \t\t\t Progress: " << done_games << " / "<< total_games << endl;
-            for ( int i = 0; i < 30; i++ ) {
-                cout << i+1 << ": ID " << leaderboard[i].first  << " > ";
+            txt += ": \t\t Progress: " + to_string(done_games) + " / " + to_string(total_games) + " ( "
+                + to_string( static_cast<double>(done_games)/static_cast<double>(total_games) * 100 ).substr(0,5) + "% )";
+
+            txt += "\t\tGeneration: "+ to_string(current_gen) + " / " + to_string(total_gen)
+                +" ( " +to_string( static_cast<double>(current_gen)/static_cast<double>(total_gen) * 100 ).substr(0,4) + "% )\n";
+
+            // Setting up scoreboard
+            for (unsigned int i = 0; i < leaderboard_index; i++ ) {
+                txt += to_string(i+1) + ": ID " + to_string(leaderboard[i].first) + " > ";
                 if (max_score > 0) {
                     constexpr int line_len = 100;
                     const int repeats = static_cast<int>(static_cast<double>(leaderboard[i].second) / static_cast<double>(max_score) * line_len);
                     for (int c = 0; c <= repeats; c++) {
-                        cout << '#';
+                        txt += '>';
                     }
                 }
-                cout<< " " << leaderboard[i].second << endl;
+                txt += " " + to_string(leaderboard[i].second) + "\n";
             }
+
+            // Adding run duration
+            const auto t_now = chrono::steady_clock::now().time_since_epoch().count();
+            const auto t_start = start_time.time_since_epoch().count();
+            const auto duration = t_now - t_start;
+            const auto duration_ms = duration/1000/1000;
+            const long double duration_sec = static_cast<long double>(duration_ms)/1000.0;
+            txt += "Time spent: " + to_string( duration_sec ).substr(0,static_cast<int>(log10(duration_ms) + 3)) + "s\t\t";
+            //Adding run statistics
+            const auto games_per_sec = static_cast<double>(done_games)/duration_sec;
+            txt += to_string(games_per_sec).substr(0,static_cast<int>(log10(games_per_sec) + 3) ) + " games/s\n";
+
+            cout << txt << endl;
+            txt.clear();
+            cout.flush();
 
 
         }
