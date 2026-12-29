@@ -27,7 +27,7 @@ static std::map<string, string> RUN_PROPERTIES= {
         {"prisoners-per-generation","100"},
         {"rounds-limit","200"},
         {"rounds-min","100"},
-        {"round-timeout","100"},
+        {"round-timeout","1"},
         {"max-parallel-games", "50"},
         {"generations-limit","20"},
     // Neural network properties
@@ -49,6 +49,7 @@ static int GENERATIONS_LIMIT;
 static int INPUT_NODES;
 static int HIDDEN_NODES;
 static int ZERO_OFFSET;
+static int ROUND_TIMEOUT_SEC;
 
 // Scoreboard
     static Array2D<long> SCOREBOARD;
@@ -170,6 +171,7 @@ static void set_limits() {
     INPUT_NODES = stoi(RUN_PROPERTIES["input-nodes"]);
     HIDDEN_NODES = stoi(RUN_PROPERTIES["hidden-nodes"]);
     ZERO_OFFSET = stoi(RUN_PROPERTIES["zero-offset"]);
+    ROUND_TIMEOUT_SEC = stoi(RUN_PROPERTIES["round-timeout"]);
 
 }
 
@@ -208,7 +210,7 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
         if (const auto f= fork(); f == 0) {
 
             IC.doom();
-            judge::run(JUDGES_LINE, SHM_SCOREBOARD_ARR, SB_SEM, NN_in_run, PAYOUT_TABLE, NN_collection);
+            judge::run(JUDGES_LINE, SHM_SCOREBOARD_ARR, SB_SEM, NN_in_run, PAYOUT_TABLE, NN_collection, ROUND_TIMEOUT_SEC);
 
         }
         else if (f == -1){
@@ -295,11 +297,12 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
 
             // Forking processes outside main thread ( for speed )
             logger::log("[INF] > Rerun between id " + to_string(list_to_rerun[i].first) + " and id " + to_string(list_to_rerun[i].second));
-            logger::log_scores(SB_SEM, SHM_SCOREBOARD_ARR,NN_in_run,i, list_to_rerun.size(), CURRENT_GENERATION, GENERATIONS_LIMIT );
+            logger::log_scores(SB_SEM, SHM_SCOREBOARD_ARR, NN_in_run, i, list_to_rerun.size(), CURRENT_GENERATION,
+                               GENERATIONS_LIMIT);
 
             if (const auto f = fork(); f == 0) {
                 IC.doom();
-                judge::run(JUDGES_LINE, SHM_SCOREBOARD_ARR, SB_SEM, NN_in_run, PAYOUT_TABLE, NN_collection);
+                judge::run(JUDGES_LINE, SHM_SCOREBOARD_ARR, SB_SEM, NN_in_run, PAYOUT_TABLE, NN_collection, ROUND_TIMEOUT_SEC);
             }
             else if (f==-1) {
                 perror("fork");

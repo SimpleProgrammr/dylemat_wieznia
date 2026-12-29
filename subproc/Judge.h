@@ -101,7 +101,10 @@ namespace judge {
         exit(signal);
     }
 
-    static void run(const mqd_t judges_line, long *scoreboard_ptr, sem_t* sb_sem, const int NN_in_run, const std::pair<int,int>* payouts, const vector<NewDataTypes::NeuralNetwork> &NN_collection ) {
+    static void run(const mqd_t judges_line, long *scoreboard_ptr, sem_t* sb_sem,
+                    const int NN_in_run, const std::pair<int,int>* payouts,
+                    const vector<NewDataTypes::NeuralNetwork> &NN_collection,
+                    const int ROUND_TIMEOUT_SEC) {
 
         // Setup signal handler
         struct sigaction sa {};
@@ -263,8 +266,15 @@ namespace judge {
             sem_post(p2_sem);
 
             // Double wait for response
-            Intercoms::timed_wait_sem(response_ready_sem);
-            Intercoms::timed_wait_sem(response_ready_sem);
+            if (Intercoms::timed_wait_sem(response_ready_sem, ROUND_TIMEOUT_SEC ) == -1) {
+                std::cerr << "Prisoner timed-out" << std::endl;
+                goto judges_end;
+            }
+            if (Intercoms::timed_wait_sem(response_ready_sem, ROUND_TIMEOUT_SEC) == -1) {
+                std::cerr << "Prisoner timed-out" << std::endl;
+                goto judges_end;
+            }
+
 
 
             if (sem_getvalue(p1_response_flag_sem, &responses.first) == -1 ||
