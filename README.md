@@ -1,6 +1,6 @@
 # Prisoner’s Dilemma (Dylemat Więźnia): Documentation
 
-Repository: [SimpleProgrammr/dylemat_wieznia](https://github.com/SimpleProgrammr/dylemat_wieznia) · as of 29 December 2026 (commit `728d690`)
+Repository: [SimpleProgrammr/dylemat_wieznia](https://github.com/SimpleProgrammr/dylemat_wieznia) · as of 29 December 2026 (commit `73cd8c0`)
 
 ## 1. Overview
 
@@ -46,7 +46,7 @@ The `release_run.sh` script has a hard-coded path to the CMake bundled with CLio
 
 The `./config/...` paths are relative to the **current directory**. CMake copies `config/` to the build directory only at configure time, so after editing these files, run `cmake` again or start the program from the repository root.
 
-While running, the screen is cleared and shows a leaderboard (up to 30 networks), progress, generation number, elapsed time, games per second and ETA. `Ctrl+C` stops the program without saving the winner.
+At startup the payout table stays on screen for 2 s. While running, the screen is cleared and shows a leaderboard (up to 30 networks), progress, generation number, elapsed time, games per second and ETA. `Ctrl+C` stops the program without saving the winner.
 
 ## 4. Configuration
 
@@ -61,7 +61,7 @@ The format is `key=value`; comments start with `#`. A missing file terminates th
 | `max-parallel-games` | 6 | 50 | Number of parallel games (judges) |
 | `rounds-min` | 90 | 100 | Lower bound of the random round count |
 | `rounds-limit` | 110 | 200 | Upper bound of the random round count |
-| `round-timeout` | 100 | 100 | **Not used** by the program |
+| `round-timeout` | 1 | 1 | Time limit in whole seconds for each of the judge’s two waits for a response |
 | `input-nodes` | 10 | 5 | Memory length (number of network inputs) |
 | `hidden-nodes` | 5 | 3 | Number of hidden neurons |
 | `min-weight`, `max-weight` | -1.0, 1.0 | -5.0, 5.0 | Weight range of the first network |
@@ -125,7 +125,7 @@ Child processes are created with `fork()` alone, without `exec()`, so they inher
 2. It waits until both report that they are ready (10 s limit per wait).
 3. In each round it sends each player their payout from the previous round plus `zero_offset`, and raises the start semaphore.
 4. The player computes a response, sets the flag semaphore to 0 or 1 and signals that it is ready.
-5. The judge waits for the responses (1 s each by default), reads the flags and awards points.
+5. The judge waits for the responses (`round-timeout` seconds for each of the two waits), reads the flags and awards points. If a wait fails, it prints `Prisoner timed-out` and abandons the game without saving a score.
 6. After the last round it writes the totals to shared memory, closes the pipes and ends the players.
 
 ## 6. Neural network and evolution
@@ -143,7 +143,7 @@ Child processes are created with `fork()` alone, without `exec()`, so they inher
 
 ## 7. Errors and cleanup
 
-- After the tournament, games without a result are rerun once, one at a time. Another failure terminates the program.
+- After the tournament, games without a result (including timed-out ones) are rerun once, one at a time. Another failure terminates the program.
 - A failed `fork()` of a judge is retried; after a series of errors the program terminates.
 - The main process handles `SIGINT`, `SIGTERM`, `SIGHUP` and `SIGFPE`: it releases IPC resources and forwards the signal to the process group.
 - Players receive `SIGTERM` when their judge dies (`PR_SET_PDEATHSIG`).
@@ -168,8 +168,4 @@ After a hard kill (`SIGKILL`, a crash), resources may remain in the system. When
 
 ## 9. Known limitations and differences from the original design
 
-- The result of waiting for a player’s move is not checked. After a timeout, the judge uses the previous flag value.
 - Fixed resource names make it unsafe to run two instances at once.
-- From the second generation on, games per second and ETA are wrong: time is measured from program start, while the game counter starts from the beginning of the generation.
-- Colons in the `.nn` file name may cause problems on some file systems.
-- The repository has no automated tests and no license file.
