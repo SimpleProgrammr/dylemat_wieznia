@@ -11,7 +11,5 @@
 	--target dylemat_wieznia \
 	-- -j 4
 
-shift
-
 echo "Run arguments $@"
 ./cmake-build-release/dylemat_wieznia $@
