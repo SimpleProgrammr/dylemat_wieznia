@@ -2,7 +2,7 @@
 
 ../../.local/share/JetBrains/Toolbox/apps/clion/plugins/cmake/bin/cmake/linux/x64/bin/cmake \
 	-DCMAKE_BUILD_TYPE=Release \
-	-G "Unix Makefiles" \
+	-G Ninja \
 	-S . \
 	-B ./cmake-build-release
 
