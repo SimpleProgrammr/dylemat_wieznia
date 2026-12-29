@@ -155,8 +155,32 @@ static void prepare_ipc() {
 static void set_limits() {
     // Getting Round length
     const int rounds_max = stoi(RUN_PROPERTIES["rounds-limit"]);
+
+    if (rounds_max <=0 ) {
+        cerr << "Error in properties file. Exiting";
+        perror("set_limits (rounds-limit)");
+        RDGEN.~Generators();
+        IC.~Intercoms();
+        exit(400);
+    }
+
     const int rounds_min = stoi(RUN_PROPERTIES["rounds-min"]);
+    if (rounds_min <=0 ) {
+        cerr << "Error in properties file. Exiting";
+        perror("set_limits (rounds-min)");
+        RDGEN.~Generators();
+        IC.~Intercoms();
+        exit(400);
+    }
+
     GENERATIONS_LIMIT = stoi(RUN_PROPERTIES["generations-limit"]);
+    if (GENERATIONS_LIMIT <=0 ) {
+        cerr << "Error in properties file. Exiting";
+        perror("set_limits (generations-limit)");
+        RDGEN.~Generators();
+        IC.~Intercoms();
+        exit(400);
+    }
 
     if (rounds_max == -1 || rounds_min == -1 || GENERATIONS_LIMIT == -1) {
         cerr<< "Error in properties file. Exiting";
@@ -169,9 +193,39 @@ static void set_limits() {
     ROUNDS = RDGEN.get_rand_int(rounds_min, rounds_max);
 
     INPUT_NODES = stoi(RUN_PROPERTIES["input-nodes"]);
+    if (INPUT_NODES <=0 ) {
+        cerr << "Error in properties file. Exiting";
+        perror("set_limits (input-nodes)");
+        RDGEN.~Generators();
+        IC.~Intercoms();
+        exit(400);
+    }
+
     HIDDEN_NODES = stoi(RUN_PROPERTIES["hidden-nodes"]);
+    if (HIDDEN_NODES <=0 ) {
+        cerr << "Error in properties file. Exiting";
+        perror("set_limits (hidden-nodes)");
+        RDGEN.~Generators();
+        IC.~Intercoms();
+        exit(400);
+    }
     ZERO_OFFSET = stoi(RUN_PROPERTIES["zero-offset"]);
     ROUND_TIMEOUT_SEC = stoi(RUN_PROPERTIES["round-timeout"]);
+    if (ROUND_TIMEOUT_SEC <= 0 ) {
+        cerr << "Error in properties file. Exiting";
+        perror("set_limits (round-timeout)");
+        RDGEN.~Generators();
+        IC.~Intercoms();
+        exit(400);
+    }
+
+    if (INPUT_NODES == -1 || HIDDEN_NODES == -1 || ROUND_TIMEOUT_SEC == -1) {
+        cerr<< "Error in properties file. Exiting";
+        perror("set_limits (stoi)");
+        RDGEN.~Generators();
+        IC.~Intercoms();
+        exit(errno);
+    }
 
 }
 
