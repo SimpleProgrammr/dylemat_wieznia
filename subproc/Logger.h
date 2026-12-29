@@ -88,8 +88,20 @@ namespace logger {
                 +" ( " +to_string( static_cast<double>(current_gen)/static_cast<double>(total_gen) * 100 ).substr(0,4) + "% )\n";
 
             // Setting up scoreboard
+            auto max_id = 0;
+            for (int i = 0; i < leaderboard_index; i++) {
+                max_id = max(max_id, (leaderboard[i].first));
+            }
+
             for (unsigned int i = 0; i < leaderboard_index; i++ ) {
-                txt += to_string(i+1) + ": ID " + to_string(leaderboard[i].first) + " > ";
+                for (int j = 0; j < static_cast<int>(log10(leaderboard_index)) - static_cast<int>(log10(i+1)); j++) {
+                    txt += ' ';
+                }
+                txt += to_string(i+1) + ": ID " + to_string(leaderboard[i].first);
+                for (int j = 0; j < static_cast<int>(log10(max_id)) - static_cast<int>(log10( max(leaderboard[i].first,1))); j++) {
+                    txt += ' ';
+                }
+                txt += " > ";
                 if (max_score > 0) {
                     constexpr int line_len = 100;
                     const int repeats = static_cast<int>(static_cast<double>(leaderboard[i].second) / static_cast<double>(max_score) * line_len);
