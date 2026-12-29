@@ -534,23 +534,23 @@ int main(int argc, char *argv[]) {
 
 
         // Getting best NN
-        std::pair<int, long> winner{0,0};
-
-        int i = 0;
-        for (auto &v: SCOREBOARD) {
-
-            const long sum = std::accumulate(
-                   v.begin(),
-                   v.end(),
-                   0L);
-            if (sum > winner.second) {
-                winner.first = i;
-                winner.second = sum;
+        long max_score = 0;
+        vector<std::pair<int, long>> leaderboard;
+        for (int i = 0; i < SCOREBOARD.height; i++) {
+            auto &v = SCOREBOARD[i];
+            for (auto &c : v) {
+                if (c == -1) c = 0;
             }
-            i++;
+            long score = accumulate(v.begin(), v.end(), 0L);
+            leaderboard.emplace_back(i, score );
+            max_score = max(max_score, score);
         }
-        logger::log("[INF] Winner ID " + to_string(winner.first) + " ( " + to_string( winner.second) + " pts. )" );
-        TopOne = NN_collection[winner.first];
+        ranges::sort(leaderboard, [](const pair<int, long> &a, const pair<int, long> &b){
+            return a.second > b.second;
+        });
+        auto [winner_id, winner_score] = leaderboard[0];
+        logger::log("[INF] Winner ID " + to_string(winner_id) + " ( " + to_string( winner_score) + " pts. )" );
+        TopOne = NN_collection[winner_id];
 
         CURRENT_GENERATION++;
         sleep(1);
