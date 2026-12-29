@@ -107,7 +107,11 @@ namespace logger {
             txt += "Time spent: " + to_string( duration_sec ).substr(0,static_cast<int>(log10(duration_ms) + 3)) + "s\t\t";
             //Adding run statistics
             const auto games_per_sec = static_cast<double>(done_games)/duration_sec;
-            txt += to_string(games_per_sec).substr(0,static_cast<int>(log10(games_per_sec) + 3) ) + " games/s\n";
+            txt += to_string(games_per_sec).substr(0,static_cast<int>(log10(games_per_sec) + 3) ) + " games/s\t\t";
+
+            const auto eta = total_games/games_per_sec - duration_sec;
+            txt += "ETA: " + to_string(static_cast<int>(eta)) + "s\n";
+
 
             cout << txt << endl;
             txt.clear();
