@@ -557,7 +557,8 @@ int main(int argc, char *argv[]) {
 
     string save_file_name = ctime(&timestamp);
     save_file_name.pop_back();
-    replace(save_file_name.begin(), save_file_name.end(), ' ', '-');
+    ranges::replace(save_file_name, ' ', '-');
+    ranges::replace(save_file_name, ':', '.');
     save_file_name += ".nn" ;
 
     ofstream save(save_file_name.c_str());
