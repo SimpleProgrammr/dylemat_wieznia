@@ -268,10 +268,12 @@ namespace judge {
             // Double wait for response
             if (Intercoms::timed_wait_sem(response_ready_sem, ROUND_TIMEOUT_SEC ) == -1) {
                 std::cerr << "Prisoner timed-out" << std::endl;
+                ERR_CODE = 408;
                 goto judges_end;
             }
             if (Intercoms::timed_wait_sem(response_ready_sem, ROUND_TIMEOUT_SEC) == -1) {
                 std::cerr << "Prisoner timed-out" << std::endl;
+                ERR_CODE = 408;
                 goto judges_end;
             }
 
