@@ -173,6 +173,14 @@ static void set_limits() {
         exit(400);
     }
 
+    if (rounds_min > rounds_max ) {
+        cerr << "Error in properties file. Exiting";
+        perror("set_limits (rounds-min > round-max)");
+        RDGEN.~Generators();
+        IC.~Intercoms();
+        exit(400);
+    }
+
     GENERATIONS_LIMIT = stoi(RUN_PROPERTIES["generations-limit"]);
     if (GENERATIONS_LIMIT <=0 ) {
         cerr << "Error in properties file. Exiting";
