@@ -40,10 +40,11 @@ namespace logger {
     inline void SIGNAL_HANDLER(const int signal) {
         STOP = signal;
     }
+    static auto start_time = chrono::steady_clock::now();
 
     static void log_scores( sem_t * sb_sem, long * SHM_SCOREBOARD_ARR, const int NN_in_games
         , const int done_games, const int total_games, const int current_gen, const int total_gen) {
-            static const auto start_time = chrono::steady_clock::now();
+
 
             Array2D<long> SCOREBOARD(NN_in_games, NN_in_games);
             vector<pair<int, long>> leaderboard;

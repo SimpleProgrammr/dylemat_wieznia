@@ -94,6 +94,7 @@ static void read_payout_table() {
     cout << " Cooperate |    " << PAYOUT_TABLE[0].first << ',' << PAYOUT_TABLE[0].second << "    |    " << PAYOUT_TABLE[1].second << ',' << PAYOUT_TABLE[1].first<<"    \n";
     cout << "-----------------------------------\n";
     cout << "   Defect  |    " << PAYOUT_TABLE[1].first << ',' << PAYOUT_TABLE[1].second << "    |    " << PAYOUT_TABLE[2].first << ',' << PAYOUT_TABLE[2].second<<"    \n" ;
+    sleep(2);
 }
 
 static void read_properties_file() {
@@ -182,6 +183,7 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
     int failed_games_counter = 0;
 
     // Processes staring
+    logger::start_time = chrono::steady_clock::now();
     const int total_games = NN_in_run*(NN_in_run+1)/2;
     int finished_games_counter = 0;
     for (int i = 0; i <  total_games; i++) {
