@@ -1,7 +1,6 @@
 
 #pragma once
 #include <list>
-#include <iomanip>
 #include <iostream>
 #include <map>
 #include <utility>
@@ -132,8 +131,7 @@ public:
             const auto shm = shm_open(name, opening_flag, perm);
 
         if (shm == -1) {
-            int er = errno;
-            if (!t && er == EEXIST && !(opening_flag & O_RDONLY)) {
+            if (const int er = errno; !t && er == EEXIST && !(opening_flag & O_RDONLY)) {
                 shm_unlink(name);
                 t = true;
                 goto shm_opening;
