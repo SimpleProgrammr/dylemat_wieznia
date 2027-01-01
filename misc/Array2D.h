@@ -3,6 +3,7 @@
 #include <vector>
 #include <stdexcept>
 #include <iostream>
+#include <pstl/glue_execution_defs.h>
 
 
 template <typename T>
@@ -16,7 +17,7 @@ public:
 
     Array2D() = default;
 
-    Array2D(const int size):
+    explicit Array2D(const int size):
     data(size, std::vector<T>(size)),
     width(size),
     height(size) {};
