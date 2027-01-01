@@ -99,7 +99,7 @@ public:
     void import_from_1D_array(T* arr, const long size) {
         if (size/height != width) {
             std::cerr << "Importing from array: size don't match internal dimensions" << std::endl;
-            throw std::runtime_error("Dimensions missmatch");
+            throw std::runtime_error("Dimensions mismatch");
         }else {
             for (int i = 0; i < height; ++i) {
                 for (int j = 0; j < width; ++j) {
