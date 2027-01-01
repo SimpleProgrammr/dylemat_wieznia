@@ -247,7 +247,7 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
     int failed_games_counter = 0;
 
     // Processes staring
-    logger::start_time = chrono::steady_clock::now();
+    logger::gen_start_time = chrono::steady_clock::now();
     const int total_games = NN_in_run*(NN_in_run+1)/2;
     int finished_games_counter = 0;
     for (int i = 0; i <  total_games; i++) {
@@ -481,6 +481,7 @@ int main(int argc, char *argv[]) {
             );
     }
 
+    logger::sim_start_time = std::chrono::steady_clock::now();
     while (CURRENT_GENERATION <= GENERATIONS_LIMIT) {
         // Generate whole generation
         NN_collection.clear();
