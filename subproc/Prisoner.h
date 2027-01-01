@@ -88,29 +88,17 @@ namespace prisoner {
             //std::cout << "KID << " << getpid() <<" < Input nodes shifted" << to_string(input_nodes)<<"\n";
            // std::cout.flush();
 
-
-            // Calculating hidden nodes
-            //std::cout << "KID << " << getpid() <<" < Reset Hidden values" << "\n";
             reset_vector(hidden_nodes);
-            //std::cout << "KID << " << getpid() <<" < Values reset done" << "\n";
-            //std::cout << "KID << " << getpid() <<" < Calculating hidden values" << "\n";
-
-            //std::cout << "KID << " << getpid() <<" < Input nodes size: [ " << NN->in2hidden_weights.height  << ", " << NN->in2hidden_weights.width << " ]\n";
-            //std::cout << "KID << " << getpid() <<" < Hidden nodes size: [ " << NN->hidden2out_weights.height  << ", " << NN->hidden2out_weights.width << " ]\n";
 
             auto in_weights = NN.in2hidden_weights;
             auto out_weights = NN.hidden2out_weights;
 
             for (int in = 0; in < input_nodes.size(); in++) {
-                //std::cout << "KID << " << getpid() <<" < IN="<<in << "\n";
 
                 for (int hid = 0; hid < NN.hidden_nodes_count; ++hid) {
-                    //std::cout << "KID << " << getpid() <<" < HID="<<hid << "\n";
                     hidden_nodes[hid] += input_nodes[in] * in_weights[in][hid];
                 }
             }
-            //std::cout << "KID << " << getpid() <<" < Hidden nodes values: " << to_string(hidden_nodes)<<"\n";
-            //std::cout.flush();
 
 
             // Calculating output
