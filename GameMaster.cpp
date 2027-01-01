@@ -404,7 +404,7 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
 static void on_master_stop(const int sig) {
     signal(sig, SIG_DFL);
     IC.~Intercoms();
-    kill(0, sig);   // tylko master rozsyła sygnał
+    kill(0, sig);   // Only GM sends signal
 }
 
 int main(int argc, char *argv[]) {
