@@ -34,7 +34,7 @@ namespace prisoner {
 
     inline void run(const NewDataTypes::PrisonerBundle &pb) {
 
-        prctl(PR_SET_PDEATHSIG, SIGTERM);   // giń razem z sędzią
+        prctl(PR_SET_PDEATHSIG, SIGTERM);   // Dies with a judge
         for (const int s : {SIGINT, SIGTERM, SIGHUP}) signal(s, SIG_DFL);
 
         int game_sem_val = 0;
