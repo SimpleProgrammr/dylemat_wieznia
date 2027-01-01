@@ -62,22 +62,21 @@ public:
 
         do {
             if (flags & O_CREAT) {
-                // value i perm sa czytane przez sem_open tylko przy O_CREAT
                 sem = sem_open(name, flags, perm, value);
             } else {
                 sem = sem_open(name, flags);
             }
-        } while (sem == SEM_FAILED && errno == EINTR);  // ponow, gdy przerwal sygnal
+        } while (sem == SEM_FAILED && errno == EINTR);
 
         if (sem == SEM_FAILED) {
-            const int err = errno;  // zapisz, zanim fprintf je nadpisze
+            const int err = errno;
 
             if (err == ENOENT) {
-                std::fprintf(stderr, "open_sem('%s'): semafor nie istnieje (lub zla nazwa)\n", name);
+                std::fprintf(stderr, "open_sem('%s'): does not exists (or bad name )\n", name);
             } else if (err == EACCES) {
-                std::fprintf(stderr, "open_sem('%s'): brak uprawnien\n", name);
+                std::fprintf(stderr, "open_sem('%s'): access denied\n", name);
             } else if (err == EEXIST) {
-                std::fprintf(stderr, "open_sem('%s'): semafor juz istnieje (O_EXCL)\n", name);
+                std::fprintf(stderr, "open_sem('%s'): semaphore exists (O_EXCL)\n", name);
             } else {
                 std::fprintf(stderr, "open_sem('%s'): errno=%d\n", name, err);
                 perror("sem_open");
@@ -216,16 +215,14 @@ public:
     }
 
     void mkpipe(const char * path, const int perm = 0600) {
-        //std::cerr << "-------------------------" << path << std::endl;
         if (mkfifo(path ,perm) == -1) {
             perror("mkfifo");
-            //std::cerr << name << std::endl;
             exit(errno);
         }
         pipes.emplace(path);
     }
     void close_pipe(const char * path) {
-        //std::cerr << "Close pipe " << path << std::endl;
+
         if (pipes.contains(path)) {
             unlink(path);
             pipes.erase(path);
