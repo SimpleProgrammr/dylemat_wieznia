@@ -114,23 +114,17 @@ namespace judge {
         auto p1_response_flag_sem = ic.open_sem((name+"_p1_response_flag").c_str(),0);
         auto p2_response_flag_sem = ic.open_sem((name+"_p2_response_flag").c_str(),0);
 
-        //cout << "Semaphores ready\n" ;
 
         std::pair<int, int> scores = {0,0};
-        //cout << "Scores ready\n" ;
         std::pair<int, int> responses = {false,false};
-        //cout << "Responses ready\n" ;
         std::pair<int, int> last_round_result = {0,0};
-        //cout << "Rounds ready\n" ;
 
 
         // Pipes
         auto p1_pipe = "/dev/shm/"+ name + "_p1_pipe";
         ic.mkpipe(p1_pipe.c_str());
-        //cout << "Pipe1 ready\n" ;
         auto p2_pipe = ("/dev/shm/"+name + "_p2_pipe");
         ic.mkpipe(p2_pipe.c_str());
-        //cout << "Pipe2 ready\n" ;
 
 
         // Preparing prisoners bundles
@@ -142,9 +136,6 @@ namespace judge {
             .response_flag = p1_response_flag_sem,
             .pipe_name = p1_pipe.c_str()
             };
-        //cout << "Bundle1 ready\n" ;
-        //pb1.print();
-
         NewDataTypes::PrisonerBundle pb2{
             .NN = NN2,
             .run_game_sem = run_game_sem,
@@ -154,16 +145,11 @@ namespace judge {
             .pipe_name = p2_pipe.c_str()
             };
 
-        //pb2.print();
-        //cout << "Bundle2 ready\n" ;
-
         // Launching prisoners
         int p1_pid = launch_prisoner(pb1);
         int p1_status = -1;
         int p2_pid = launch_prisoner(pb2);
         int p2_status = -1;
-        //cout << "Prisoners ready\n";
-
 
 
         // Test if prisoners successfully launched
@@ -188,7 +174,6 @@ namespace judge {
             ic.~Intercoms();
             exit(errno);
         }
-        //cout << "Pipe1 ready\n";
 
         int p2p = open(p2_pipe.c_str(), O_WRONLY);
         if (p2p < 0) {
@@ -198,7 +183,6 @@ namespace judge {
             ic.~Intercoms();
             exit(errno);
         }
-        //cout << "Pipe2 ready\n";
 
         BP = {
             .run_game_sem = run_game_sem,
@@ -238,12 +222,10 @@ namespace judge {
             if (write(p1p, &value, sizeof(value)) != sizeof(value)) {
                 perror("write");
             }
-            //cout << "Packet1 sent\n" << value << endl;
             value = last_round_result.second + msg.zero_offset;
             if (write(p2p, &value, sizeof(value)) != sizeof(value)) {
                 perror("write");
             }
-            //cout << "Packet2 sent\n" << value << endl;
 
             // Informing Prisoners that they can start counting
             sem_post(p1_sem);
@@ -251,12 +233,10 @@ namespace judge {
 
             // Double wait for response
             if (Intercoms::timed_wait_sem(response_ready_sem, ROUND_TIMEOUT_SEC ) == -1) {
-                //std::cerr << "Prisoner timed-out" << std::endl;
                 ERR_CODE = 408;
                 goto judges_end;
             }
             if (Intercoms::timed_wait_sem(response_ready_sem, ROUND_TIMEOUT_SEC) == -1) {
-                //std::cerr << "Prisoner timed-out" << std::endl;
                 ERR_CODE = 408;
                 goto judges_end;
             }
@@ -288,23 +268,19 @@ namespace judge {
 
             scores.first += last_round_result.first;
             scores.second += last_round_result.second;
-            //cout << "NEXT " << scores.first << ',' << scores.second << endl;
-            //sleep(5);
         }
 
 
-        // Debug sleep for watching ipcs.
+        // Debug sleep for watching IPC.
         // sleep(1);
 
         sem_wait(sb_sem);
 
-        //cout << " Game finished: < " << msg.NN1_id << " , " << msg.NN2_id << " >" << " :: < " << scores.first << " , " << scores.second << " >" << endl;
         scoreboard_ptr[msg.NN1_id * NN_in_run + msg.NN2_id] = scores.first  ;
         if (msg.NN1_id != msg.NN2_id)
             scoreboard_ptr[msg.NN2_id * NN_in_run + msg.NN1_id] = scores.second ;
 
         sem_post(sb_sem);
-        //slowLog("Scores went");
 
 
         // Ending Judge process
