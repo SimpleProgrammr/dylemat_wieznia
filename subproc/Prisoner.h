@@ -40,13 +40,6 @@ namespace prisoner {
         int game_sem_val = 0;
         const auto NN = pb.NN;
 
-        //std::cout << "Input weights\n";
-        //NN->in2hidden_weights.weights.print();
-
-        //std::cout << "Hidden weights\n";
-        //NN->hidden2out_weights.weights.print();
-
-
         sem_post(pb.response_ready);
 
 
@@ -63,30 +56,17 @@ namespace prisoner {
 
 
         while (sem_getvalue(pb.run_game_sem, &game_sem_val) != -1 && game_sem_val != 0) {
-            //std::cout << "KID > " << getpid() << " < WAITS" << std::endl;
+
             sem_wait(pb.start_game_sem);
-            //std::cout << "KID > " << getpid() << " < ROUND" << std::endl;
-            //std::cout.flush();
 
             int value;
             const ssize_t n = read(input_pipe, &value, sizeof(value));
             if (n == 0) break;                       // judge closed the pipe: game over
             if (n < 0) { perror("read"); exit(1); }
 
-
-
-            //std::cout.flush();
-
-
-            //std::cout << "Entering math section\n";
-
             // Shifting input nodes values
-            for (size_t i = input_nodes.size(); i-- > 1; ) {
-                input_nodes[i] = input_nodes[i - 1];
-            }
-            if (!input_nodes.empty()) input_nodes[0] = value;
-            //std::cout << "KID << " << getpid() <<" < Input nodes shifted" << to_string(input_nodes)<<"\n";
-           // std::cout.flush();
+            input_nodes.pop_back();
+            input_nodes.emplace(input_nodes.begin(), value);
 
             reset_vector(hidden_nodes);
 
@@ -107,8 +87,7 @@ namespace prisoner {
             for (int hid = 0; hid < NN.hidden_nodes_count; hid++) {
                 out_node += hidden_nodes[hid] * out_weights[hid][0];
             }
-            //std::cout << "KID > " << getpid() << " < Output node value: " << out_node << std::endl;
-            //std::cout.flush();
+
 
             // Sending response
             const int output = std::tanh(out_node) > 0;
@@ -128,7 +107,6 @@ namespace prisoner {
                     sem_wait(pb.response_flag);
                 }
             }
-            //std::cout << "KID " << getpid() << " SENT " << output << " ( " << out_node << " )" << std::endl;
             sem_post(pb.response_ready);
         }
         close(input_pipe);
