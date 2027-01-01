@@ -554,65 +554,67 @@ int main(int argc, char *argv[]) {
         TopOne = NN_collection[winner_id];
 
         CURRENT_GENERATION++;
-        sleep(1);
+        //sleep(1);
     }
 
 
     // Saving winner
 
-    time_t timestamp;
-    time(&timestamp);
+    if (CURRENT_GENERATION == GENERATIONS_LIMIT) {
+        time_t timestamp;
+        time(&timestamp);
 
-    string save_file_name = ctime(&timestamp);
-    save_file_name.pop_back();
-    ranges::replace(save_file_name, ' ', '-');
-    ranges::replace(save_file_name, ':', '.');
-    save_file_name += ".nn" ;
+        string save_file_name = ctime(&timestamp);
+        save_file_name.pop_back();
+        ranges::replace(save_file_name, ' ', '-');
+        ranges::replace(save_file_name, ':', '.');
+        save_file_name += ".nn" ;
 
-    ofstream save(save_file_name.c_str());
+        ofstream save(save_file_name.c_str());
 
-    if (save.is_open()) {
-        save.clear();
+        if (save.is_open()) {
+            save.clear();
 
-        save << INPUT_NODES << "/" << HIDDEN_NODES << endl;
-        for (const auto &v : TopOne.in2hidden_weights.weights) {
-            for (const auto &c : v) {
-                if (!(save << c << " ")) {
+            save << INPUT_NODES << "/" << HIDDEN_NODES << endl;
+            for (const auto &v : TopOne.in2hidden_weights.weights) {
+                for (const auto &c : v) {
+                    if (!(save << c << " ")) {
+                        goto Saving_Error;
+                    }
+                }
+                if(!(save << endl)){
                     goto Saving_Error;
                 }
             }
-            if(!(save << endl)){
-                goto Saving_Error;
-            }
-        }
 
-        for (const auto &v : TopOne.hidden2out_weights.weights) {
-            for (const auto &c : v) {
-                if (!(save << c << " ")) {
+            for (const auto &v : TopOne.hidden2out_weights.weights) {
+                for (const auto &c : v) {
+                    if (!(save << c << " ")) {
+                        goto Saving_Error;
+                    }
+                }
+                if(!(save << endl)){
                     goto Saving_Error;
                 }
             }
-            if(!(save << endl)){
-                goto Saving_Error;
+
+
+        }else{
+
+            Saving_Error:
+                std::cerr << "Failed to save winner to file: " << save_file_name << std::endl;
+            perror("ofstream");
+
+            save.clear();
+            save.close();
+
+            namespace fs = std::filesystem;
+            if (fs::exists(save_file_name)) {
+                fs::remove(save_file_name);
             }
         }
-
-
-    }else{
-
-    Saving_Error:
-        std::cerr << "Failed to save winner to file: " << save_file_name << std::endl;
-        perror("ofstream");
-
-        save.clear();
         save.close();
-
-        namespace fs = std::filesystem;
-        if (fs::exists(save_file_name)) {
-            fs::remove(save_file_name);
-        }
     }
-    save.close();
     // Exit
     wait(nullptr);
     return 0;
