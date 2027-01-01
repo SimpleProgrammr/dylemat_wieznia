@@ -89,7 +89,7 @@ namespace prisoner {
 
 
             // Sending response
-            const int output = std::tanh(out_node) > 0;
+            const int output = out_node > 0;
             int sem_val = 0;
             sem_getvalue(pb.response_flag, &sem_val);
 
