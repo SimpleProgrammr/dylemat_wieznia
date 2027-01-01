@@ -75,16 +75,15 @@ namespace prisoner {
 
             for (int in = 0; in < input_nodes.size(); in++) {
 
-                for (int hid = 0; hid < NN.hidden_nodes_count; ++hid) {
+                for (int hid = 0; hid < hidden_nodes.size(); ++hid) {
                     hidden_nodes[hid] += input_nodes[in] * in_weights[in][hid];
                 }
             }
 
-
             // Calculating output
             double out_node = 0;
 
-            for (int hid = 0; hid < NN.hidden_nodes_count; hid++) {
+            for (int hid = 0; hid < hidden_nodes.size(); hid++) {
                 out_node += hidden_nodes[hid] * out_weights[hid][0];
             }
 
