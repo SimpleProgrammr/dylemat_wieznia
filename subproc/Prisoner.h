@@ -80,6 +80,10 @@ namespace prisoner {
                 }
             }
 
+            for (double & node : hidden_nodes) {
+                node = tanh(node);
+            }
+
             // Calculating output
             double out_node = 0;
 
