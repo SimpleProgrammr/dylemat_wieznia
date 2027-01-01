@@ -359,7 +359,7 @@ static void judges_dispatcher(const vector<NewDataTypes::NeuralNetwork> &NN_coll
 
             // Forking processes outside main thread ( for speed )
             logger::log("[INF] > Rerun between id " + to_string(list_to_rerun[i].first) + " and id " + to_string(list_to_rerun[i].second));
-            logger::log_scores(SB_SEM, SHM_SCOREBOARD_ARR, NN_in_run, i, list_to_rerun.size(), CURRENT_GENERATION,GENERATIONS_LIMIT, ROUNDS);
+            logger::log_scores(SB_SEM, SHM_SCOREBOARD_ARR, NN_in_run, i, static_cast<int>(list_to_rerun.size()), CURRENT_GENERATION,GENERATIONS_LIMIT, ROUNDS);
 
             if (const auto f = fork(); f == 0) {
                 IC.doom();
